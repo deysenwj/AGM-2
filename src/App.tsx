@@ -2859,14 +2859,14 @@ export default function App() {
                 <p className="text-xs font-medium text-slate-600">Tidak ada produk yang cocok dengan kriteria.</p>
               </div>
             ) : (
-              <div className="grid auto-rows-fr grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 items-stretch gap-3 sm:gap-5">
                 {filteredProducts.map(p => (
                   <div 
                     key={p.id} 
                     onClick={() => setSelectedProductDetail(p)}
                     className="product-card group relative flex h-full min-w-0 flex-col bg-white rounded-2xl border border-slate-200/80 hover:border-slate-300 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer overflow-hidden"
                   >
-                    <div className="aspect-square sm:aspect-square overflow-hidden bg-slate-100 relative border-b border-slate-200/60">
+                    <div className="aspect-square overflow-hidden bg-slate-100 relative border-b border-slate-200/60">
                       {p.arrivalType && (
                         <div className="absolute top-2.5 left-2.5 z-10 bg-slate-900/90 text-white backdrop-blur-xs px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-widest shadow-xs">
                           {p.arrivalType}
@@ -2908,8 +2908,8 @@ export default function App() {
                       )}
                     </div>
                     
-                    <div className="p-3 sm:p-4 flex min-h-[174px] flex-col justify-between grow bg-white">
-                      <div className="space-y-1 min-w-0">
+                    <div className="flex flex-1 flex-col p-3 sm:p-4 bg-white">
+                      <div className="flex flex-1 flex-col space-y-1 min-w-0">
                         {/* 1. Subtle Natural Category */}
                         <span className="text-[11px] font-medium text-slate-400 capitalize block truncate">
                           {(p.subcategory || p.category)}
