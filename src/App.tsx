@@ -2945,7 +2945,7 @@ export default function App() {
                                 e.stopPropagation();
                                 addToCart(p);
                               }}
-                              className="py-1.5 px-2.5 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer shrink-0 shadow-2xs min-h-[32px]"
+                              className="mt-2 w-full py-1.5 px-2.5 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer shadow-2xs min-h-[32px]"
                               title="Tambah ke Keranjang Pesanan"
                             >
                               <ShoppingCart className="w-3.5 h-3.5" />
