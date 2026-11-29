@@ -1,11 +1,11 @@
 import os
 import io
-import subprocess
-import shutil
 from datetime import datetime, timezone, timedelta
 import json
 import time
+import re
 import urllib.request
+import urllib.error
 import csv
 import pypdf
 import docx
@@ -200,64 +200,191 @@ def normalize_attachment_context(filename: str, mime_type: str, raw_text: str) -
     context += "[END ATTACHMENT]"
     return context
 
-def call_hermes_cli(prompt: str) -> str:
-    """Calls Hermes AI native CLI for consultation jobs."""
+PROJECT_CONTEXT_FILES = (
+    "package.json", "vite.config.ts", "tsconfig.app.json", "Dockerfile.worker",
+    "api/ai/chat.ts", "src/components/AIChatWidget.tsx", "ai_worker.py",
+    "supabase/migrations/20261122020000_add_ai_job_access_token.sql",
+)
+
+
+def load_project_context() -> str:
+    """Load bounded, real AGM-2 source context; never invent project facts."""
+    root = os.path.dirname(os.path.abspath(__file__))
+    parts = ["[AGM-2 PROJECT CONTEXT — READ FROM MOUNTED WORKSPACE]"]
     try:
-        # Find Hermes executable
-        hermes_candidates = [
-            os.path.expanduser("~/.local/bin/hermes"),
-            "/usr/local/bin/hermes",
-            "/opt/homebrew/bin/hermes",
-            shutil.which("hermes"),
-        ]
-        hermes_exe = None
-        for candidate in hermes_candidates:
-            if candidate and os.path.exists(candidate) and os.access(candidate, os.X_OK):
-                hermes_exe = candidate
-                break
-        if not hermes_exe:
-            raise Exception("Hermes CLI executable not found. Checked: " + ", ".join(filter(None, hermes_candidates)))
+        entries = []
+        for directory, dirs, files in os.walk(root):
+            dirs[:] = [d for d in dirs if d not in {".git", "node_modules", ".venv", "dist", "__pycache__"}]
+            for filename in files:
+                path = os.path.join(directory, filename)
+                entries.append(os.path.relpath(path, root))
+        parts.append("Project files:\n" + "\n".join(sorted(entries)[:500]))
+        for relative in PROJECT_CONTEXT_FILES:
+            path = os.path.join(root, relative)
+            if os.path.isfile(path):
+                with open(path, "r", encoding="utf-8", errors="replace") as source:
+                    content = source.read(24000)
+                parts.append(f"\n--- {relative} (source evidence) ---\n{content}")
+        evidence_patterns = ("Hermes", "HERMES", "9Router", "NINE_ROUTER", "my-combo", "ai_jobs", "supabase", "React", "Vite", "TypeScript")
+        evidence = []
+        for relative in ("ai_worker.py", "api/ai/chat.ts", "package.json", "Dockerfile.worker"):
+            path = os.path.join(root, relative)
+            if not os.path.isfile(path):
+                continue
+            with open(path, "r", encoding="utf-8", errors="replace") as source:
+                for number, line in enumerate(source, 1):
+                    if any(pattern in line for pattern in evidence_patterns):
+                        evidence.append(f"{relative}:{number}: {line.rstrip()}")
+        parts.append("\n--- VERIFIED ARCHITECTURE EVIDENCE (source lines) ---\n" + "\n".join(evidence[:300]))
+    except OSError as exc:
+        parts.append(f"Project context read warning: {exc}")
+    parts.append("[END AGM-2 PROJECT CONTEXT]")
+    return "\n".join(parts)
 
-        # Run Hermes CLI in oneshot quiet mode without tools
-        cmd = [
-            hermes_exe,
-            "chat",
-            "-q", prompt,
-            "--oneshot",
-            "-Q",
-            "--toolsets", "",
-        ]
 
-        proc = subprocess.run(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=120,
-        )
+def extract_door_count(text: str):
+    match = re.search(r"\b(\d+|satu|dua|tiga|empat|lima|enam|delapan)\s*(?:pintu|pt)\b", text.lower())
+    if not match:
+        return None
+    return {"satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5, "enam": 6, "delapan": 8}.get(match.group(1), int(match.group(1)) if match.group(1).isdigit() else None)
 
-        if proc.returncode != 0:
-            stderr_msg = proc.stderr.strip() if proc.stderr else "no stderr"
-            raise Exception(f"Hermes CLI exited with code {proc.returncode}: {stderr_msg}")
 
-        stdout_text = proc.stdout.strip() if proc.stdout else ""
+def product_matches_constraints(item, prompt: str) -> bool:
+    doors = extract_door_count(prompt)
+    if doors is None:
+        return True
+    searchable = " ".join(str(item.get(k, "")) for k in ("name", "subcategory", "description"))
+    return bool(re.search(rf"\b{doors}\s*(?:pintu|pt)\b", searchable.lower()))
 
-        # Remove session_id line if present (format: "session_id: xxx")
-        lines = stdout_text.splitlines()
-        clean_lines = [line for line in lines if not line.strip().startswith("session_id:")]
-        clean_text = "\n".join(clean_lines).strip()
 
-        if not clean_text:
-            raise Exception("Empty response from Hermes CLI")
+def normalize_hermes_product_block(text: str, products) -> str:
+    """Build frontend-compatible recommendations from real catalog rows."""
+    records = []
+    for item in products or []:
+        image_url = item.get("image_url") or ((item.get("images") or [""])[0] if isinstance(item.get("images"), list) else "")
+        if not image_url:
+            continue
+        price = int(item.get("price") or 0)
+        discount = int(item.get("discount") or 0)
+        records.append({
+            "id": item.get("id"), "name": item.get("name"),
+            "subcategory": item.get("subcategory") or item.get("category"),
+            "price": price, "discount": discount,
+            "final_price": max(0, price - discount),
+            "stock": item.get("stock", 0), "unit": item.get("unit", "Pcs"),
+            "image_url": image_url,
+        })
+    clean = re.sub(r"```json_product_recommendations\s*[\s\S]*?```", "", text or "").strip()
+    return clean if not records else clean + "\n\n```json_product_recommendations\n" + json.dumps(records[:3], ensure_ascii=False) + "\n```"
 
-        return clean_text
 
-    except subprocess.TimeoutExpired:
-        raise Exception("Hermes CLI timed out after 120 seconds")
-    except FileNotFoundError:
-        raise Exception("Hermes CLI executable not found")
-    except Exception as e:
-        raise Exception(f"Failed to call Hermes CLI: {e}")
+def catalog_fallback_response(products) -> str:
+    return normalize_hermes_product_block(
+        "Berikut rekomendasi produk yang ditemukan dari katalog AGM. Silakan hubungi CS untuk konfirmasi detail.",
+        products,
+    )
+
+def call_hermes_cli(prompt: str, conversation_id: str = None, history=None) -> str:
+    """Call Hermes gateway with durable AGM session context."""
+    base_url = (os.environ.get("HERMES_API_URL") or "http://hermes-gateway:8642").strip().rstrip("/")
+    api_key = os.environ.get("HERMES_API_KEY", "").strip()
+    model = os.environ.get("HERMES_MODEL", "my-combo").strip() or "my-combo"
+    messages = [
+        {"role": "system", "content": SYSTEM_CONSULTANT_INSTRUCTION},
+        {"role": "system", "content": load_project_context()},
+        *(history or [])[-12:],
+        {"role": "user", "content": prompt},
+    ]
+    payload = json.dumps({"model": model, "messages": messages, "stream": False}).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    if conversation_id:
+        headers.update({"X-Hermes-Session-Id": conversation_id, "X-Hermes-Session-Key": f"agm-2:{conversation_id}"})
+    endpoint = f"{base_url}/v1/chat/completions"
+    try:
+        request = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
+        with urllib.request.urlopen(request, timeout=120) as response:
+            data = json.loads(response.read().decode("utf-8", errors="replace"))
+        choice = (data.get("choices") or [{}])[0]
+        content = choice.get("message", {}).get("content", "")
+        if isinstance(content, list):
+            content = "".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
+        if not isinstance(content, str) or not content.strip():
+            raise RuntimeError(f"Hermes runtime returned empty content (finish_reason={choice.get('finish_reason')})")
+        return content.strip()
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Hermes runtime HTTP {exc.code}") from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError(f"Hermes runtime unavailable at {endpoint}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("Hermes runtime returned invalid JSON") from exc
+
+
+
+    base_url = (os.environ.get("HERMES_API_URL") or "http://hermes-gateway:8642").strip().rstrip("/")
+    api_key = os.environ.get("HERMES_API_KEY", "").strip()
+    model = os.environ.get("HERMES_MODEL", "my-combo").strip() or "my-combo"
+    messages = [
+        {"role": "system", "content": SYSTEM_CONSULTANT_INSTRUCTION},
+        {"role": "system", "content": load_project_context()},
+        *(history or [])[-12:],
+        {"role": "user", "content": prompt},
+    ]
+    payload = json.dumps({"model": model, "messages": messages, "stream": False}).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    if conversation_id:
+        headers.update({"X-Hermes-Session-Id": conversation_id, "X-Hermes-Session-Key": f"agm-2:{conversation_id}"})
+    endpoint = f"{base_url}/v1/chat/completions"
+    try:
+        request = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
+        with urllib.request.urlopen(request, timeout=120) as response:
+            data = json.loads(response.read().decode("utf-8", errors="replace"))
+        choice = (data.get("choices") or [{}])[0]
+        content = choice.get("message", {}).get("content", "")
+        if isinstance(content, list):
+            content = "".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
+        if not isinstance(content, str) or not content.strip():
+            raise RuntimeError(f"Hermes runtime returned empty content (finish_reason={choice.get('finish_reason')})")
+        return content.strip()
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Hermes runtime HTTP {exc.code}") from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError(f"Hermes runtime unavailable at {endpoint}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("Hermes runtime returned invalid JSON") from exc
+
+
+def parse_9router_sse(raw_text: str) -> str:
+    """Extract assistant text from OpenAI-compatible SSE; reject empty/error streams."""
+    content_parts = []
+    stream_error = None
+    for line in raw_text.splitlines():
+        line = line.strip()
+        if not line or not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if payload == "[DONE]":
+            break
+        try:
+            event = json.loads(payload)
+        except json.JSONDecodeError:
+            continue
+        if event.get("error"):
+            stream_error = event["error"].get("message", str(event["error"])) if isinstance(event["error"], dict) else str(event["error"])
+            continue
+        choice = (event.get("choices") or [{}])[0]
+        delta = choice.get("delta") or {}
+        text = delta.get("content") or choice.get("message", {}).get("content", "")
+        if isinstance(text, str):
+            content_parts.append(text)
+    result = "".join(content_parts).strip()
+    if not result:
+        raise RuntimeError(f"9Router SSE empty assistant content{f': {stream_error}' if stream_error else ''}")
+    return result
+
 
 def _read_9router_response(resp) -> str:
     """Read and classify one 9Router response without parsing blindly."""
@@ -279,7 +406,7 @@ def _read_9router_response(resp) -> str:
 def analyze_furniture_visualization_9router(image_url: str, user_prompt: str, current_design_state: dict) -> str:
     """Calls 9Router Vision API (ag/gemini-3.8-flash-high) to inspect furniture visualization objectively."""
     try:
-        nine_router_base = os.environ.get('NINE_ROUTER_BASE_URL', 'http://127.0.0.1:20128/v1').strip().rstrip('/')
+        nine_router_base = os.environ.get('NINE_ROUTER_BASE_URL', 'http://host.docker.internal:20128/v1').strip().rstrip('/')
         nine_router_key = os.environ.get('NINE_ROUTER_API_KEY', '')
         nine_router_vision_model = os.environ.get('NINE_ROUTER_VISION_MODEL', 'ag/gemini-3.8-flash-high')
 
@@ -297,6 +424,7 @@ def analyze_furniture_visualization_9router(image_url: str, user_prompt: str, cu
 
         payload = {
             "model": nine_router_vision_model,
+            "stream": False,
             "messages": [
                 {
                     "role": "user",
@@ -323,36 +451,53 @@ def analyze_furniture_visualization_9router(image_url: str, user_prompt: str, cu
         )
 
         with urllib.request.urlopen(req, timeout=60) as resp:
+            content_type = (resp.headers.get("Content-Type", "") if hasattr(resp, "headers") else "")
             raw_text = _read_9router_response(resp)
             if not raw_text or not raw_text.strip():
                 print(f"[{time.strftime('%H:%M:%S')}] Warning: 9Router Vision empty response body")
                 return ""
 
-            # Handle streaming chunks if returned as SSE
-            if "data: " in raw_text:
-                chunks = raw_text.split("data: ")
-                extracted_content = ""
-                for c in chunks:
-                    c_clean = c.strip()
-                    if c_clean and c_clean != "[DONE]":
-                        try:
-                            parsed_c = json.loads(c_clean)
-                            delta = parsed_c.get('choices', [{}])[0].get('delta', {}).get('content', '')
-                            extracted_content += delta
-                        except Exception:
-                            pass
-                return extracted_content.strip()
-            else:
-                try:
-                    parsed_res = json.loads(raw_text)
-                    return parsed_res.get('choices', [{}])[0].get('message', {}).get('content', '').strip()
-                except json.JSONDecodeError as jde:
-                    print(f"[{time.strftime('%H:%M:%S')}] Warning: 9Router Vision non-JSON body: {jde}; head={raw_text[:120]!r}")
-                    return ""
+            if "text/event-stream" in content_type.lower() or "data:" in raw_text:
+                return parse_9router_sse(raw_text)
+            parsed_res = json.loads(raw_text)
+            content = parsed_res.get('choices', [{}])[0].get('message', {}).get('content', '')
+            if not isinstance(content, str) or not content.strip():
+                raise RuntimeError("9Router JSON empty assistant content")
+            return content.strip()
 
     except Exception as vision_err:
         print(f"[{time.strftime('%H:%M:%S')}] Warning: 9Router Vision analysis skipped/failed: {vision_err}")
         return ""
+
+def load_conversation_history(conversation_id: str, current_job_id: str, limit: int = 12):
+    """Load real prior turns so Hermes sees durable AGM session memory."""
+    try:
+        result = (supabase.from_("ai_jobs")
+            .select("message,response,created_at")
+            .eq("conversation_id", conversation_id)
+            .eq("status", "completed")
+            .neq("id", current_job_id)
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute())
+        turns = []
+        for row in reversed(result.data or []):
+            message = row.get("message") or ""
+            try:
+                parsed = json.loads(message) if message.startswith("{") else None
+                message = parsed.get("text", message) if isinstance(parsed, dict) else message
+            except (TypeError, json.JSONDecodeError):
+                pass
+            if message:
+                turns.append({"role": "user", "content": str(message)})
+            if row.get("response"):
+                turns.append({"role": "assistant", "content": str(row["response"])})
+        return turns[-limit * 2:]
+    except Exception as exc:
+        print(f"[{time.strftime('%H:%M:%S')}] Conversation memory read warning: {exc}")
+        return []
+
+
 
 def process_ai_job(job):
     job_id = job['id']
@@ -373,10 +518,13 @@ def process_ai_job(job):
                     attachment_info = parsed['attachment']
                 if 'currentDesignState' in parsed and parsed['currentDesignState']:
                     incoming_design_state = parsed['currentDesignState']
-    except Exception as parse_err:
+    except Exception:
         pass
 
     print(f"[{time.strftime('%H:%M:%S')}] Processing job {job_id} for session {conversation_id}: '{user_prompt[:50]}...'")
+    session_history = load_conversation_history(conversation_id, job_id)
+
+
 
     try:
         # Check if job was cancelled before execution starts
@@ -438,6 +586,8 @@ def process_ai_job(job):
         catalog_context = "[KATALOG SUPABASE - DATA REAL-TIME]\n"
         top_product_image_url = None
         top_product_name = None
+        catalog_items = []
+        matched_catalog_items = []
         try:
             # Fetch all active products (price > 0 or stock > 0) to maximize coverage
             catalog_res = supabase.from_("products").select(
@@ -481,7 +631,10 @@ def process_ai_job(job):
                 return score
 
             ranked_items = sorted(catalog_items, key=lambda it: (score_item(it), it.get("stock", 0)), reverse=True)
-            # Take top 30 relevant items, or first 30 if no matches
+            has_catalog_match = any(score_item(it) > 0 for it in ranked_items)
+            matched_catalog_items = [pair for pair in ranked_items if product_matches_constraints(pair[0], user_prompt)][:3]
+            # Strict constraints: never recommend unrelated door counts.
+            has_catalog_match = bool(matched_catalog_items)
             top_items = ranked_items[:30] if any(score_item(it) > 0 for it in ranked_items) else catalog_items[:30]
 
             if ranked_items and score_item(ranked_items[0]) > 0:
@@ -532,7 +685,31 @@ def process_ai_job(job):
         # Combine System Persona + State Context + Live Catalog + Vision Context + Attachment + User Prompt
         full_prompt = f"{SYSTEM_CONSULTANT_INSTRUCTION}\n\n{catalog_context}\n\n{state_context}{vision_context}{attachment_prefix}Pertanyaan/Instruksi Customer:\n{user_prompt}"
 
-        ai_response_text = call_hermes_cli(full_prompt)
+        try:
+            ai_response_text = call_hermes_cli(full_prompt, conversation_id=conversation_id, history=session_history)
+        except Exception as hermes_err:
+            print(f"[{time.strftime('%H:%M:%S')}] Hermes unavailable; using Supabase catalog fallback: {hermes_err}")
+            if matched_catalog_items:
+                ai_response_text = catalog_fallback_response([it for it, _score in matched_catalog_items])
+            else:
+                ai_response_text = "Belum ditemukan produk katalog yang sesuai dengan spesifikasi Anda. Silakan hubungi CS AGM untuk pilihan custom."
+
+        # Hermes decides wording; product cards remain deterministic Supabase data.
+        if matched_catalog_items and any(k in prompt_lower for k in ('produk', 'lemari', 'meja', 'rak', 'kitchen', 'etalase', 'rekomendasi', 'model')):
+            grounded_recommendations = []
+            for it, _score in matched_catalog_items:
+                price = int(it.get("price") or 0)
+                discount = int(it.get("discount") or 0)
+                images = it.get("images")
+                grounded_recommendations.append({
+                    "id": it.get("id"), "name": it.get("name"),
+                    "subcategory": it.get("subcategory") or it.get("category"),
+                    "price": price, "discount": discount,
+                    "final_price": max(0, price - discount),
+                    "stock": it.get("stock", 0), "unit": it.get("unit", "Pcs"),
+                    "image_url": it.get("image_url") or (images[0] if isinstance(images, list) and images else ""),
+                })
+            ai_response_text = normalize_hermes_product_block(ai_response_text, [it for it, _score in matched_catalog_items])
 
         # Check if job was cancelled during LLM inference
         status_check = supabase.from_("ai_jobs").select("status, error").eq("id", job_id).maybe_single().execute()
