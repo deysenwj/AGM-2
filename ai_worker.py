@@ -692,8 +692,19 @@ def process_ai_job(job):
             catalog_context += json.dumps(compact_items, ensure_ascii=False, indent=2)
             catalog_context += "\nGunakan fakta produk aktual di atas; jangan mengarang harga atau stok yang tidak tertera.\n[/KATALOG SUPABASE]"
         except Exception as catalog_err:
-            print(f"[{time.strftime('%H:%M:%S')}] Catalog retrieval warning: {catalog_err}")
-            catalog_context += "Katalog sementara tidak tersedia; gunakan panduan resmi katalog AGM.\n[/KATALOG SUPABASE]"
+            print(f"[{time.strftime('%H:%M:%S')}] Catalog retrieval warning: {type(catalog_err).__name__}: {catalog_err!r}")
+            # Keep already-fetched rows available; never replace a partial catalog with a fake outage.
+            if catalog_items:
+                query_terms = [term for term in re.findall(r"[a-z0-9]+", user_prompt.lower()) if len(term) >= 3]
+                def fallback_score(item):
+                    text = " ".join(str(item.get(key, "")) for key in ("name", "category", "subcategory", "description")).lower()
+                    return sum(1 for term in query_terms if term in text)
+                matched_catalog_items = [(item, fallback_score(item)) for item in catalog_items if fallback_score(item) > 0 and product_matches_constraints(item, user_prompt)]
+                matched_catalog_items.sort(key=lambda pair: (pair[1], pair[0].get("stock", 0)), reverse=True)
+                catalog_context += json.dumps(catalog_items[:30], ensure_ascii=False, default=str)
+                catalog_context += "\n[/KATALOG SUPABASE]"
+            else:
+                catalog_context += "Katalog sementara tidak tersedia; gunakan panduan resmi katalog AGM.\n[/KATALOG SUPABASE]"
 
         # If user asks about product photo, dimensions, or visual details and top product image is available
         if not vision_context and top_product_image_url:
@@ -782,7 +793,6 @@ def process_ai_job(job):
                         # 2. Capacity Normalization to Integer
                         raw_cap = parsed.get('capacity')
                         if raw_cap is not None:
-                            import re
                             nums = re.findall(r'\d+', str(raw_cap))
                             if nums:
                                 parsed['capacity'] = int(nums[0])

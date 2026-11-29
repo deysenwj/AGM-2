@@ -731,17 +731,10 @@ export default function App() {
 
   const getCartWhatsAppUrl = () => {
     if (cartItems.length === 0) return '';
-    const lines = cartItems.map((item, idx) => {
-      const effPrice = Math.max(0, item.product.price - item.product.discount);
-      const priceStr = effPrice > 0 ? `Rp ${(effPrice * item.quantity).toLocaleString('id-ID')}` : 'Hubungi Admin / Custom';
-      return `${idx + 1}. *${item.product.name}* (${item.quantity} ${item.product.unit || 'unit'}) - ${priceStr}`;
-    });
-    const total = cartItems.reduce((acc, item) => {
-      const effPrice = Math.max(0, item.product.price - item.product.discount);
-      return acc + (effPrice * item.quantity);
-    }, 0);
-
-    const message = `Halo Admin Toko AGM 2 (Ketapang), saya ingin memesan daftar produk berikut:\n\n${lines.join('\n')}\n\n*Estimasi Total: Rp ${total.toLocaleString('id-ID')}*\n\nMohon konfirmasi ketersediaan stok & ongkir ke alamat saya. Terima kasih!`;
+    const lines = cartItems.map((item, idx) =>
+      `${idx + 1}. *${item.product.name}* (${item.quantity} ${item.product.unit || 'unit'})`
+    );
+    const message = `Halo Admin Toko AGM 2 (Ketapang), saya ingin menanyakan harga dan memesan daftar produk berikut:\n\n${lines.join('\n')}\n\nMohon konfirmasi harga, ketersediaan stok, dan ongkir ke alamat saya. Terima kasih!`;
     return `https://wa.me/6289694127723?text=${encodeURIComponent(message)}`;
   };
 
@@ -2683,30 +2676,23 @@ export default function App() {
           <section className="px-4 md:px-8 pt-4 md:pt-6 pb-12 max-w-container-max mx-auto w-full grow">
             
             {/* Grid Filters Row */}
-            <div className="flex flex-col gap-4 mb-6">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div className="flex p-1 bg-slate-100 border border-slate-200/80 rounded-lg gap-1 w-full sm:w-auto overflow-x-auto hide-scrollbar">
-                  <button
-                    onClick={() => selectCategoryFilter('all')}
-                    className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-md text-xs transition-colors whitespace-nowrap ${filterCategory === 'all' ? 'bg-white text-slate-900 font-semibold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-medium'}`}
+                <div className="flex flex-col gap-3 mb-5">
+                  <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+                <div className="hidden md:flex items-center gap-2 w-full sm:w-auto">
+                  <label className="sr-only" htmlFor="catalog-category-filter">Kategori</label>
+                  <select
+                    id="catalog-category-filter"
+                    value={filterCategory}
+                    onChange={(e) => selectCategoryFilter(e.target.value as 'all' | 'furniture' | 'electronics')}
+                    className="w-full sm:w-[190px] appearance-none rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-200"
                   >
-                    Semua ({products.length})
-                  </button>
-                  <button
-                    onClick={() => selectCategoryFilter('furniture')}
-                    className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-md text-xs transition-colors whitespace-nowrap ${filterCategory === 'furniture' ? 'bg-white text-slate-900 font-semibold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-medium'}`}
-                  >
-                    Furniture ({products.filter(p => p.category === 'furniture').length})
-                  </button>
-                  <button
-                    onClick={() => selectCategoryFilter('electronics')}
-                    className={`flex-1 sm:flex-initial px-3.5 py-1.5 rounded-md text-xs transition-colors whitespace-nowrap ${filterCategory === 'electronics' ? 'bg-white text-slate-900 font-semibold shadow-xs' : 'text-slate-600 hover:text-slate-900 font-medium'}`}
-                  >
-                    Elektronik ({products.filter(p => p.category === 'electronics').length})
-                  </button>
+                    <option value="all">Semua Produk ({products.length})</option>
+                    <option value="furniture">Furniture ({products.filter(p => p.category === 'furniture').length})</option>
+                    <option value="electronics">Elektronik ({products.filter(p => p.category === 'electronics').length})</option>
+                  </select>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto text-xs text-slate-500 font-medium">
+                <div className="hidden md:flex flex-wrap items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto text-xs text-slate-500 font-medium">
                   {/* Sorting Dropdown */}
                   <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs">
                     <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -2737,13 +2723,65 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Mobile Sub-Category & Availability Controls */}
-              <div className="flex flex-col sm:flex-row gap-2 pt-1 md:hidden">
-                <div className="flex-1">
+              {/* Mobile Filter Controls */}
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 pt-1 md:hidden">
+                <label className="relative">
+                  <span className="sr-only">Kategori</span>
+                  <select
+                    value={filterCategory}
+                    onChange={(e) => selectCategoryFilter(e.target.value as 'all' | 'furniture' | 'electronics')}
+                    className="w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 py-2.5 pr-8 text-[11px] font-bold text-slate-800 shadow-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-200"
+                  >
+                    <option value="all">Semua Kategori</option>
+                    <option value="furniture">Furniture</option>
+                    <option value="electronics">Elektronik</option>
+                  </select>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">⌄</span>
+                </label>
+                <label className="relative">
+                  <span className="sr-only">Subkategori</span>
                   <select
                     value={filterSubcategory}
                     onChange={(e) => setFilterSubcategory(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 text-xs font-semibold rounded-lg px-3 py-2 text-slate-900 focus:ring-1 focus:ring-slate-900 outline-none cursor-pointer"
+                    className="w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 py-2.5 pr-8 text-[11px] font-bold text-slate-800 shadow-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-200"
+                  >
+                    <option value="all">Semua Subkategori</option>
+                    {(filterCategory === 'furniture' ? FURNITURE_SUBCATEGORIES : filterCategory === 'electronics' ? ELECTRONICS_SUBCATEGORIES : Array.from(new Set([...FURNITURE_SUBCATEGORIES, ...ELECTRONICS_SUBCATEGORIES]))).map(sub => (
+                      <option key={sub} value={sub}>{sub}</option>
+                    ))}
+                  </select>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">⌄</span>
+                </label>
+                <label className="relative min-[380px]:col-span-2">
+                  <span className="sr-only">Urutkan</span>
+                  <select
+                    value={catalogSortBy}
+                    onChange={(e) => setCatalogSortBy(e.target.value as any)}
+                    className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 pr-8 text-[11px] font-bold text-slate-700 shadow-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-200"
+                  >
+                    <option value="newest">Terbaru</option>
+                    <option value="price-low">Harga: Termurah</option>
+                    <option value="price-high">Harga: Termahal</option>
+                    <option value="discount">Promo Diskon</option>
+                  </select>
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">⌄</span>
+                </label>
+                <div className="min-[380px]:col-span-2 grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+                  <button onClick={() => setCatalogAvailability('all')} className={`rounded-lg py-2 text-[10px] font-extrabold transition ${catalogAvailability === 'all' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500 hover:bg-white'}`}>Semua</button>
+                  <button onClick={() => setCatalogAvailability('ready')} className={`rounded-lg py-2 text-[10px] font-extrabold transition ${catalogAvailability === 'ready' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:bg-white'}`}>Ready</button>
+                  <button onClick={() => setCatalogAvailability('promo')} className={`rounded-lg py-2 text-[10px] font-extrabold transition ${catalogAvailability === 'promo' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-500 hover:bg-white'}`}>Promo</button>
+                </div>
+              </div>
+
+              {/* Desktop Sub-Category & Availability Dropdowns */}
+              <div className="hidden md:flex flex-col lg:flex-row lg:items-center gap-2.5 pt-1">
+                <div className="flex items-center gap-2 flex-1">
+                  <label className="sr-only" htmlFor="catalog-subcategory-filter">Subkategori</label>
+                  <select
+                    id="catalog-subcategory-filter"
+                    value={filterSubcategory}
+                    onChange={(e) => setFilterSubcategory(e.target.value)}
+                    className="w-full lg:max-w-[280px] appearance-none rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-200"
                   >
                     <option value="all">Semua Subkategori</option>
                     {(filterCategory === 'furniture' ? FURNITURE_SUBCATEGORIES : filterCategory === 'electronics' ? ELECTRONICS_SUBCATEGORIES : Array.from(new Set([...FURNITURE_SUBCATEGORIES, ...ELECTRONICS_SUBCATEGORIES]))).map(sub => (
@@ -2751,76 +2789,12 @@ export default function App() {
                     ))}
                   </select>
                 </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => setCatalogAvailability('all')}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors ${catalogAvailability === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}
-                  >
-                    Semua
-                  </button>
-                  <button
-                    onClick={() => setCatalogAvailability('ready')}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors ${catalogAvailability === 'ready' ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-600'}`}
-                  >
-                    Ready Stock
-                  </button>
-                  <button
-                    onClick={() => setCatalogAvailability('promo')}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors ${catalogAvailability === 'promo' ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600'}`}
-                  >
-                    Promo
-                  </button>
-                </div>
-              </div>
 
-              {/* Desktop Sub-Category Chips & Availability Filters */}
-              <div className="hidden md:flex items-center justify-between gap-3 pt-1">
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
-                  <button
-                    onClick={() => setFilterSubcategory('all')}
-                    className={`px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
-                      filterSubcategory === 'all'
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80 font-medium'
-                    }`}
-                  >
-                    Semua Subkategori
-                  </button>
-                  {(filterCategory === 'furniture' ? FURNITURE_SUBCATEGORIES : filterCategory === 'electronics' ? ELECTRONICS_SUBCATEGORIES : Array.from(new Set([...FURNITURE_SUBCATEGORIES, ...ELECTRONICS_SUBCATEGORIES]))).map(sub => (
-                    <button
-                      key={sub}
-                      onClick={() => setFilterSubcategory(sub)}
-                      className={`px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
-                        filterSubcategory === sub
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80 font-medium'
-                      }`}
-                    >
-                      {sub}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Quick Availability Pills (Desktop) */}
-                <div className="flex items-center gap-1 shrink-0 bg-slate-100 p-1 rounded-lg">
-                  <button
-                    onClick={() => setCatalogAvailability('all')}
-                    className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold transition-colors ${catalogAvailability === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'}`}
-                  >
-                    Semua
-                  </button>
-                  <button
-                    onClick={() => setCatalogAvailability('ready')}
-                    className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold transition-colors ${catalogAvailability === 'ready' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'}`}
-                  >
-                    Ready Stock
-                  </button>
-                  <button
-                    onClick={() => setCatalogAvailability('promo')}
-                    className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold transition-colors ${catalogAvailability === 'promo' ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-500 hover:text-slate-900'}`}
-                  >
-                    Promo Diskon
-                  </button>
+                <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1.5 shadow-sm">
+                  <span className="px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Stok</span>
+                  <button onClick={() => setCatalogAvailability('all')} className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${catalogAvailability === 'all' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500 hover:bg-white hover:text-slate-800'}`}>Semua</button>
+                  <button onClick={() => setCatalogAvailability('ready')} className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${catalogAvailability === 'ready' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:bg-white hover:text-slate-800'}`}>Ready</button>
+                  <button onClick={() => setCatalogAvailability('promo')} className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${catalogAvailability === 'promo' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-500 hover:bg-white hover:text-slate-800'}`}>Promo</button>
                 </div>
               </div>
             </div>
@@ -2885,12 +2859,12 @@ export default function App() {
                 <p className="text-xs font-medium text-slate-600">Tidak ada produk yang cocok dengan kriteria.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
                 {filteredProducts.map(p => (
                   <div 
                     key={p.id} 
                     onClick={() => setSelectedProductDetail(p)}
-                    className="product-card group relative flex flex-col bg-white rounded-lg border border-slate-200/80 hover:border-slate-300 transition-colors duration-200 cursor-pointer overflow-hidden"
+                    className="product-card group relative flex flex-col bg-white rounded-2xl border border-slate-200/80 hover:border-slate-300 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer overflow-hidden"
                   >
                     <div className="aspect-4/3 sm:aspect-square overflow-hidden bg-slate-100 relative border-b border-slate-200/60">
                       {p.arrivalType && (
@@ -2934,7 +2908,7 @@ export default function App() {
                       )}
                     </div>
                     
-                    <div className="p-4 flex flex-col justify-between grow bg-white">
+                    <div className="p-3 sm:p-4 flex flex-col justify-between grow bg-white">
                       <div className="space-y-1 min-w-0">
                         {/* 1. Subtle Natural Category */}
                         <span className="text-[11px] font-medium text-slate-400 capitalize block truncate">
@@ -2942,7 +2916,7 @@ export default function App() {
                         </span>
 
                         {/* 2. Product Name */}
-                        <h3 className="font-bold text-sm sm:text-base text-slate-900 tracking-tight leading-snug truncate group-hover:text-slate-600 transition-colors" title={p.name}>
+                        <h3 className="font-bold text-sm sm:text-base text-slate-900 tracking-tight leading-snug line-clamp-2 group-hover:text-slate-600 transition-colors" title={p.name}>
                           {p.name}
                         </h3>
 
@@ -4459,7 +4433,7 @@ export default function App() {
                         <p className="text-xs text-amber-300 font-medium">
                           Penawaran telah dikirim ke Customer ({refNum}). Menunggu keputusan resmi Customer dari antarmuka obrolan.
                         </p>
-                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                        <div className="hidden md:flex items-center gap-2 w-full sm:w-auto">
                           <button
                             disabled={isUpdatingCustomRequest}
                             onClick={() => {
@@ -5897,8 +5871,6 @@ export default function App() {
                 </div>
               ) : (
                 cartItems.map((item) => {
-                  const effectivePrice = (item.product.price || 0) - (item.product.discount || 0);
-                  const subtotal = effectivePrice * item.quantity;
                   return (
                     <div 
                       key={'cart-item-' + item.product.id}
@@ -5923,15 +5895,9 @@ export default function App() {
                         <span className="text-[10px] text-slate-500 block truncate">
                           {item.product.category} {item.product.subcategory ? `• ${item.product.subcategory}` : ''}
                         </span>
-                        {effectivePrice > 0 ? (
-                          <span className="text-xs font-bold text-slate-900 block mt-0.5">
-                            Rp {subtotal.toLocaleString('id-ID')}
-                          </span>
-                        ) : (
-                          <span className="text-[11px] font-medium text-emerald-700 block mt-0.5">
-                            Konsultasi Harga WA
-                          </span>
-                        )}
+                        <span className="text-[11px] font-medium text-emerald-700 block mt-0.5">
+                          Harga dikonfirmasi via WhatsApp
+                        </span>
                       </div>
 
                       {/* Quantity Controls */}
@@ -5982,14 +5948,9 @@ export default function App() {
                   </strong>
                 </div>
 
-                {cartItems.some(it => (it.product.price || 0) > 0) && (
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-500 font-medium">Estimasi Subtotal:</span>
-                    <strong className="text-slate-900 font-extrabold text-sm sm:text-base">
-                      Rp {cartItems.reduce((acc, it) => acc + (((it.product.price || 0) - (it.product.discount || 0)) * it.quantity), 0).toLocaleString('id-ID')}
-                    </strong>
-                  </div>
-                )}
+                <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                  Harga dikonfirmasi langsung melalui WhatsApp.
+                </p>
 
                 <div className="flex items-center gap-2">
                   <button

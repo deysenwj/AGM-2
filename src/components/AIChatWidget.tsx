@@ -140,6 +140,7 @@ const parseDesignStateFromAiText = (rawText: string): { cleanText: string; desig
 const AIChatWidget: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState('');
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [history, setHistory] = useState<Message[]>(() => {
     try {
@@ -667,6 +668,15 @@ const AIChatWidget: React.FC = () => {
     }
   };
 
+  const copyMessage = async (msg: Message) => {
+    try {
+      await navigator.clipboard.writeText(msg.text);
+      setCopiedMessageId(msg.id);
+      window.setTimeout(() => setCopiedMessageId(current => current === msg.id ? null : current), 1400);
+    } catch {
+      // Clipboard unavailable; keep chat usable.
+    }
+  };
   const sendMessage = async (textToSend?: string) => {
     const queryText = (textToSend || message).trim();
     if ((!queryText && !selectedFile) || isLoading) return;
@@ -925,10 +935,10 @@ const AIChatWidget: React.FC = () => {
       {isOpen && (
         <div 
           style={viewportHeight && typeof window !== 'undefined' && window.innerWidth < 640 ? ({ height: `${viewportHeight}px` } as React.CSSProperties) : undefined}
-          className="fixed inset-0 sm:inset-auto sm:bottom-6 sm:right-6 z-[99999] w-full sm:w-[420px] sm:max-w-[calc(100vw-3rem)] h-full sm:h-[600px] sm:max-h-[calc(100vh-6rem)] bg-white rounded-none sm:rounded-xl shadow-2xl border-0 sm:border sm:border-slate-200 flex flex-col overflow-hidden animate-fade-in font-sans"
+          className="fixed inset-0 sm:inset-auto sm:bottom-4 sm:right-4 z-[99999] w-full sm:w-[min(380px,calc(100vw-2rem))] md:w-[min(440px,calc(100vw-3rem))] lg:w-[460px] sm:max-w-[calc(100vw-2rem)] h-full sm:h-[min(480px,calc(100vh-2rem))] md:h-[min(560px,calc(100vh-3rem))] lg:h-[620px] sm:max-h-[calc(100vh-2rem)] bg-white rounded-none sm:rounded-xl shadow-2xl border-0 sm:border sm:border-slate-200 flex flex-col overflow-hidden animate-fade-in font-sans"
         >
           {/* Header Bar - Compact Native Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-white text-slate-900 select-none h-14 shrink-0">
+          <div className="flex items-center justify-between px-3 py-2 border-b border-slate-200 bg-white text-slate-900 select-none h-11 shrink-0">
             <div className="flex items-center gap-2.5">
               <AGMAssistantMark variant="light" className="w-5 h-5 text-slate-900 shrink-0" />
               <div>
@@ -961,7 +971,7 @@ const AIChatWidget: React.FC = () => {
           </div>
 
           {/* Canvas Area */}
-          <div ref={chatWindowRef} className="flex-1 p-4 overflow-y-auto space-y-4 bg-slate-50/50 text-slate-900 text-xs sm:text-sm min-h-0 flex flex-col justify-start font-sans">
+          <div ref={chatWindowRef} className="flex-1 p-3 overflow-y-auto space-y-3 bg-slate-50/50 text-slate-900 text-xs sm:text-sm min-h-0 flex flex-col justify-start font-sans">
             {history.length === 0 ? (
               /* Intentional Editorial Commerce Layout Empty State */
               <div className="py-6 flex flex-col items-start justify-center px-2 my-auto max-w-sm">
@@ -996,7 +1006,7 @@ const AIChatWidget: React.FC = () => {
               history.map((msg, index) => (
                 <div key={msg.id || index} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
                   {msg.sender === 'user' ? (
-                    <div className="max-w-[85%] group flex items-center gap-1.5">
+              <div className="max-w-[92%] sm:max-w-[78%] group flex items-center gap-1.5">
                       {editingMessageId === msg.id ? (
                         <div className="bg-slate-900 text-white rounded-xl p-3 border border-slate-700 shadow-md min-w-[240px] w-full">
                           <textarea
@@ -1046,6 +1056,13 @@ const AIChatWidget: React.FC = () => {
                             )}
                             <p className="leading-relaxed whitespace-pre-wrap break-words">{msg.text}</p>
                             <div className="flex items-center justify-end gap-1.5 mt-1 text-[10px]">
+                              <button type="button" onClick={() => copyMessage(msg)} className="rounded-md p-1 text-slate-400 hover:bg-slate-700 hover:text-white" title="Salin pesan" aria-label="Salin pesan">
+                                {copiedMessageId === msg.id ? (
+                                  <span className="text-[9px] font-medium">✓</span>
+                                ) : (
+                                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" /></svg>
+                                )}
+                              </button>
                               {msg.isEdited && (
                                 <span className="text-[9px] text-slate-400 italic font-mono mr-1">(diedit)</span>
                               )}
@@ -1067,6 +1084,11 @@ const AIChatWidget: React.FC = () => {
                             <AGMAssistantMark variant="light" className="mt-0.5 h-6 w-6 shrink-0 opacity-90" />
                             <div className="min-w-0 flex-1 break-words text-slate-900">
                               <AIRichText text={msg.text} />
+                            <div className="mt-1 flex items-center gap-1">
+                              <button type="button" onClick={() => copyMessage(msg)} className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] text-slate-500 hover:bg-slate-100 hover:text-slate-800" title="Salin pesan">
+                                {copiedMessageId === msg.id ? <span className="text-[9px] font-medium">✓</span> : <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" /></svg>}
+                              </button>
+                            </div>
                             </div>
                           </div>
 
@@ -1142,7 +1164,7 @@ const AIChatWidget: React.FC = () => {
           </div>
 
           {/* Unified Composer Container */}
-          <div className="px-3 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-3 border-t border-slate-200 bg-white shrink-0">
+          <div className="px-2 pt-1.5 pb-[calc(0.4rem+env(safe-area-inset-bottom))] sm:p-2 border-t border-slate-200 bg-white shrink-0">
             <div className="relative mx-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-slate-50 p-2 shadow-sm transition-colors focus-within:border-slate-400 focus-within:bg-white focus-within:shadow-md">
               {selectedFile && (
                 <div className="mb-1.5 flex min-w-0 items-center justify-between gap-2 rounded-xl bg-white px-2.5 py-1.5 text-xs text-slate-700 ring-1 ring-slate-200">
@@ -1174,17 +1196,17 @@ const AIChatWidget: React.FC = () => {
                 aria-label="Send message input"
                 rows={1}
                 disabled={isLoading}
-                className="max-h-32 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                className="max-h-16 min-h-8 w-full resize-none overflow-y-auto bg-transparent px-1.5 py-0.5 text-xs leading-4 text-slate-900 placeholder:text-slate-400 focus:outline-none"
               />
               <div className="flex items-center justify-between gap-2 pt-1">
-                <button type="button" onClick={() => setShowAttachmentMenu(prev => !prev)} disabled={isLoading} title="Tambahkan foto atau file" aria-label="Tambahkan foto atau file" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900 disabled:opacity-30">
+                <button type="button" onClick={() => setShowAttachmentMenu(prev => !prev)} disabled={isLoading} title="Tambahkan foto atau file" aria-label="Tambahkan foto atau file" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900 disabled:opacity-30">
                   <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M18.364 5.636a9 9 0 010 12.728m0 0l-5.657 5.657a5 5 0 01-7.071 0 5 5 0 010-7.071l5.657-5.657a3 3 0 014.243 0 3 3 0 010 4.243l-4.242 4.242a1 1 0 01-1.414 0 1 1 0 010-1.414l4.242-4.242" /></svg>
                 </button>
                 <span className="hidden text-[10px] text-slate-400 sm:block">Enter kirim · Shift+Enter baris baru</span>
                 {isLoading ? (
-                  <button type="button" onClick={() => void handleStopGeneration()} aria-label="Hentikan proses AI" title="Hentikan proses AI (Stop)" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-white transition hover:bg-rose-700"><span className="h-3 w-3 rounded-sm bg-white" /></button>
+                  <button type="button" onClick={() => void handleStopGeneration()} aria-label="Hentikan proses AI" title="Hentikan proses AI (Stop)" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-rose-600 text-white transition hover:bg-rose-700"><span className="h-2.5 w-2.5 rounded-sm bg-white" /></button>
                 ) : (
-                  <button type="button" onClick={() => sendMessage()} disabled={!message.trim() && !selectedFile} aria-label="Kirim pesan" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300"><svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18" /></svg></button>
+                  <button type="button" onClick={() => sendMessage()} disabled={!message.trim() && !selectedFile} aria-label="Kirim pesan" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-900 text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300"><svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18" /></svg></button>
                 )}
               </div>
             </div>
