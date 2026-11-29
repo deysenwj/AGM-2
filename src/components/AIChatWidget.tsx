@@ -54,7 +54,7 @@ const sanitizeAiText = (text: string): string =>
     .replace(/\n{3,}/g, '\n\n')                              // maksimal satu baris kosong
     .trim();
 
-const PRODUCT_BLOCK_REGEX = /```json_product_recommendations\s*([\s\S]*?)\s*```/;
+const PRODUCT_BLOCK_REGEX = /```\s*json_product_recommendations\s*\n?([\s\S]*?)\s*```/i;
 
 // Ambil rekomendasi produk terstruktur dari balasan AI (hanya field katalog nyata)
 const parseProductRecommendations = (rawText: string): AIProductRecommendation[] => {
@@ -74,7 +74,7 @@ const parseProductRecommendations = (rawText: string): AIProductRecommendation[]
         subcategory: item.subcategory ? String(item.subcategory) : undefined,
         price: Number(item.price) || undefined,
         discount: Number(item.discount) || undefined,
-        final_price: (typeof item.final_price === 'object' && item.final_price !== null) ? (item.final_price as any).finalPrice : Number(item.final_price) || undefined,
+        final_price: (typeof item.final_price === 'object' && item.final_price !== null) ? Number((item.final_price as any).finalPrice) || undefined : Number(item.final_price) || undefined,
         stock: Number(item.stock) || 0,
         unit: item.unit ? String(item.unit) : undefined,
         image_url: String(item.image_url).trim(),
