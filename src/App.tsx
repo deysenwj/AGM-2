@@ -2937,33 +2937,22 @@ export default function App() {
                               </span>
                             )}
                           </div>
-                        ) : (
-                          <div className="pt-2 flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                addToCart(p);
-                              }}
-                              className="mt-2 w-full py-1.5 px-2.5 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer shadow-2xs min-h-[32px]"
-                              title="Tambah ke Keranjang Pesanan"
-                            >
-                              <ShoppingCart className="w-3.5 h-3.5" />
-                              <span>+ Pesan</span>
-                            </button>
-                          </div>
-                        )}
+                        ) : null}
                       </div>
                       
                       {/* 5. Single-Line Stock Status + Clean "···" Action Menu */}
-                      <div className="flex items-center justify-between pt-3 mt-auto">
-                        <div className="flex items-center gap-1.5 text-xs text-slate-500 font-normal">
-                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${p.stock > 3 ? 'bg-emerald-500' : p.stock > 0 ? 'bg-amber-500' : 'bg-sky-500'}`}></span>
-                          <span className={p.stock <= 0 ? 'text-sky-700 font-medium' : ''}>
-                            {p.stock > 0 ? `${p.stock} pcs tersedia` : 'Bisa Custom PO'}
-                          </span>
-                        </div>
-
+                      <div className="flex min-h-[44px] items-center justify-between gap-2 border-t border-slate-100 px-3 pb-3 pt-2.5 sm:px-4">
+                        {!isAdmin && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); addToCart(p); }}
+                            className="inline-flex min-h-[30px] w-full items-center justify-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-2xs transition-all hover:bg-slate-800 active:scale-95 sm:text-xs"
+                            title="Tambah ke Keranjang Pesanan"
+                          >
+                            <ShoppingCart className="h-3.5 w-3.5" />
+                            <span>+ Pesan</span>
+                          </button>
+                        )}
                         {isAdmin && (
                           <div className="relative">
                             <button 
