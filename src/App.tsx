@@ -2859,7 +2859,7 @@ export default function App() {
                 <p className="text-xs font-medium text-slate-600">Tidak ada produk yang cocok dengan kriteria.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
+              <div className="grid auto-rows-fr grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
                 {filteredProducts.map(p => (
                   <div 
                     key={p.id} 
