@@ -2941,7 +2941,13 @@ export default function App() {
                       </div>
                       
                       {/* 5. Single-Line Stock Status + Clean "···" Action Menu */}
-                      <div className="flex min-h-[44px] items-center justify-between gap-2 border-t border-slate-100 px-3 pb-3 pt-2.5 sm:px-4">
+                      <div className="flex min-h-[74px] flex-col justify-end gap-2 border-t border-slate-100 px-3 pb-3 pt-2.5 sm:px-4">
+                        <div className="flex min-h-[18px] items-center text-xs text-slate-500 font-normal">
+                          <span className={`mr-1.5 h-1.5 w-1.5 rounded-full shrink-0 ${p.stock > 3 ? 'bg-emerald-500' : p.stock > 0 ? 'bg-amber-500' : 'bg-sky-500'}`}></span>
+                          <span className={p.stock <= 0 ? 'text-sky-700 font-medium' : ''}>
+                            {p.stock > 0 ? `${p.stock} pcs tersedia` : 'Bisa Custom PO'}
+                          </span>
+                        </div>
                         {!isAdmin && (
                           <button
                             type="button"
