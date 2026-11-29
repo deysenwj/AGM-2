@@ -2864,9 +2864,9 @@ export default function App() {
                   <div 
                     key={p.id} 
                     onClick={() => setSelectedProductDetail(p)}
-                    className="product-card group relative flex flex-col bg-white rounded-2xl border border-slate-200/80 hover:border-slate-300 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer overflow-hidden"
+                    className="product-card group relative flex h-full min-w-0 flex-col bg-white rounded-2xl border border-slate-200/80 hover:border-slate-300 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer overflow-hidden"
                   >
-                    <div className="aspect-4/3 sm:aspect-square overflow-hidden bg-slate-100 relative border-b border-slate-200/60">
+                    <div className="aspect-square sm:aspect-square overflow-hidden bg-slate-100 relative border-b border-slate-200/60">
                       {p.arrivalType && (
                         <div className="absolute top-2.5 left-2.5 z-10 bg-slate-900/90 text-white backdrop-blur-xs px-2 py-0.5 rounded text-[9px] font-extrabold uppercase tracking-widest shadow-xs">
                           {p.arrivalType}
@@ -2908,7 +2908,7 @@ export default function App() {
                       )}
                     </div>
                     
-                    <div className="p-3 sm:p-4 flex flex-col justify-between grow bg-white">
+                    <div className="p-3 sm:p-4 flex min-h-[174px] flex-col justify-between grow bg-white">
                       <div className="space-y-1 min-w-0">
                         {/* 1. Subtle Natural Category */}
                         <span className="text-[11px] font-medium text-slate-400 capitalize block truncate">
@@ -2921,7 +2921,7 @@ export default function App() {
                         </h3>
 
                         {/* 3. Material / Secondary Info */}
-                        <p className="text-xs text-slate-500 line-clamp-1" title={p.description}>
+                        <p className="min-h-[2.25rem] text-xs text-slate-500 line-clamp-2" title={p.description}>
                           {p.description || 'Bahan berkualitas'}
                         </p>
 
