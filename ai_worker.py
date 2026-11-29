@@ -284,6 +284,30 @@ def catalog_fallback_response(products) -> str:
         products,
     )
 
+
+def catalog_fact_response(prompt: str, items):
+    """Answer explicit catalog facts from Supabase, not model guesses."""
+    if not items:
+        return None
+    lower = prompt.lower()
+    if not any(word in lower for word in ("harga", "stok", "subkategori", "deskripsi", "bahan", "material")):
+        return None
+    lines = []
+    for item in items[:3]:
+        name = item.get("name", "Produk")
+        price = int(item.get("price") or 0)
+        discount = int(item.get("discount") or 0)
+        if "harga" in lower:
+            lines.append(f"**{name}**: Rp {max(0, price - discount):,.0f}; stok {item.get('stock', 0)} {item.get('unit', 'Pcs')}.")
+        elif "stok" in lower:
+            lines.append(f"**{name}**: stok {item.get('stock', 0)} {item.get('unit', 'Pcs')}.")
+        elif "subkategori" in lower:
+            lines.append(f"**{name}**: subkategori {item.get('subcategory') or item.get('category') or 'belum tercatat'}.")
+        else:
+            lines.append(f"**{name}**: {item.get('description') or 'Deskripsi/material belum tercatat di katalog.'}")
+    return "\n".join(lines) + "\n\nSilakan hubungi CS AGM untuk konfirmasi detail terbaru."
+
+
 def call_hermes_cli(prompt: str, conversation_id: str = None, history=None) -> str:
     """Call Hermes gateway with durable AGM session context."""
     base_url = (os.environ.get("HERMES_API_URL") or "http://hermes-gateway:8642").strip().rstrip("/")
@@ -319,6 +343,7 @@ def call_hermes_cli(prompt: str, conversation_id: str = None, history=None) -> s
         raise RuntimeError(f"Hermes runtime unavailable at {endpoint}: {exc}") from exc
     except json.JSONDecodeError as exc:
         raise RuntimeError("Hermes runtime returned invalid JSON") from exc
+
 
 
 
@@ -685,14 +710,19 @@ def process_ai_job(job):
         # Combine System Persona + State Context + Live Catalog + Vision Context + Attachment + User Prompt
         full_prompt = f"{SYSTEM_CONSULTANT_INSTRUCTION}\n\n{catalog_context}\n\n{state_context}{vision_context}{attachment_prefix}Pertanyaan/Instruksi Customer:\n{user_prompt}"
 
-        try:
-            ai_response_text = call_hermes_cli(full_prompt, conversation_id=conversation_id, history=session_history)
-        except Exception as hermes_err:
-            print(f"[{time.strftime('%H:%M:%S')}] Hermes unavailable; using Supabase catalog fallback: {hermes_err}")
-            if matched_catalog_items:
-                ai_response_text = catalog_fallback_response([it for it, _score in matched_catalog_items])
-            else:
-                ai_response_text = "Belum ditemukan produk katalog yang sesuai dengan spesifikasi Anda. Silakan hubungi CS AGM untuk pilihan custom."
+        # Explicit catalog facts must bypass Hermes wording and use Supabase values.
+        factual_response = catalog_fact_response(user_prompt, [it for it, _score in matched_catalog_items])
+        if factual_response:
+            ai_response_text = factual_response
+        else:
+            try:
+                ai_response_text = call_hermes_cli(full_prompt, conversation_id=conversation_id, history=session_history)
+            except Exception as hermes_err:
+                print(f"[{time.strftime('%H:%M:%S')}] Hermes unavailable; using Supabase catalog fallback: {hermes_err}")
+                if matched_catalog_items:
+                    ai_response_text = catalog_fallback_response([it for it, _score in matched_catalog_items])
+                else:
+                    ai_response_text = "Belum ditemukan produk katalog yang sesuai dengan spesifikasi Anda. Silakan hubungi CS AGM untuk pilihan custom."
 
         # Hermes decides wording; product cards remain deterministic Supabase data.
         if matched_catalog_items and any(k in prompt_lower for k in ('produk', 'lemari', 'meja', 'rak', 'kitchen', 'etalase', 'rekomendasi', 'model')):
