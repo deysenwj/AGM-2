@@ -2,8 +2,8 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { verifyAuth } from '../_lib/auth.js';
-import { requireGuestCapability } from '../_lib/guestSession.js';
+import { verifyAuth } from '../../_lib/auth.js';
+import { requireGuestCapability } from '../../_lib/guestSession.js';
 
 // Centralized backend file validation constants
 const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB

@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { randomUUID } from 'node:crypto';
-import { db, hashSecret, issueCapability, randomSecret, setSessionCookie, csrfValid, uuid, SESSION_COOKIE, SESSION_TTL_MS } from '../_lib/guestSession.js';
+import { db, hashSecret, randomSecret, setSessionCookie, csrfValid, uuid, SESSION_TTL_MS } from '../../_lib/guestSession.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');

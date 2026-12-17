@@ -1,7 +1,7 @@
 // src/api/cloudinary-upload.ts
 import { v2 as cloudinary } from 'cloudinary';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { verifyAdminAuth } from './_lib/auth.js';
+import { verifyAdminAuth } from '../_lib/auth.js';
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
