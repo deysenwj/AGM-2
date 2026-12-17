@@ -657,7 +657,7 @@ def process_ai_job(job):
 
             ranked_items = sorted(catalog_items, key=lambda it: (score_item(it), it.get("stock", 0)), reverse=True)
             has_catalog_match = any(score_item(it) > 0 for it in ranked_items)
-            matched_catalog_items = [pair for pair in ranked_items if product_matches_constraints(pair[0], user_prompt)][:3]
+            matched_catalog_items = [(item, score_item(item)) for item in ranked_items if product_matches_constraints(item, user_prompt)][:3]
             # Strict constraints: never recommend unrelated door counts.
             has_catalog_match = bool(matched_catalog_items)
             top_items = ranked_items[:30] if any(score_item(it) > 0 for it in ranked_items) else catalog_items[:30]

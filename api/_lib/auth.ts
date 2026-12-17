@@ -12,6 +12,34 @@ export type AuthResult = {
   error: string | null;
 };
 
+export type AdminAuthResult = AuthResult & {
+  /** True only when the verified user is an admin (Ardian or Widya UUID) */
+  isAdmin: boolean;
+};
+
+const ADMIN_UUIDS = new Set([
+  'c2f86d88-40d4-446d-a496-a8d4577f6427', // Ardian
+  '25382933-7132-46b4-84ec-c7fe45138a87', // Widya
+]);
+
+/**
+ * Verify Bearer token and confirm the user is one of the two admin UUIDs.
+ * Returns 401-signal when not authenticated, 403-signal when authenticated
+ * but not an admin. Never trusts email or role from the client.
+ */
+export async function verifyAdminAuth(
+  req: VercelRequest
+): Promise<AdminAuthResult> {
+  const auth = await verifyAuth(req);
+  if (!auth.isAuthenticated || !auth.userId) {
+    return { ...auth, isAdmin: false };
+  }
+  return {
+    ...auth,
+    isAdmin: ADMIN_UUIDS.has(auth.userId),
+  };
+}
+
 let supabaseAuthClient: ReturnType<typeof createClient> | null = null;
 
 function getSupabaseAuthClient() {

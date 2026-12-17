@@ -1,4 +1,5 @@
 // api/ai/custom-request.ts
+import { randomBytes, createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
@@ -41,6 +42,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       message: 'Konfigurasi Supabase server belum tersedia. Custom request tidak dapat disimpan ke inbox admin.'
     });
   }
+
+  let generatedAccessToken: string | null = null;
 
   try {
     const { conversationId, designState, customerName, customerPhone, customerNotes, attachmentSnapshot } = req.body || {};
@@ -138,6 +141,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       refNumber = `AGM-CUSTOM-${generateUuid().substring(0, 8).toUpperCase()}`;
     }
 
+    // Generate cryptographic capability token for guest tracking.
+    // Raw token is returned only to client; only its SHA-256 hash is persisted in DB.
+    const accessToken = randomBytes(32).toString('base64url');
+    generatedAccessToken = accessToken;
+    const accessTokenHash = createHash('sha256')
+      .update(accessToken)
+      .digest('hex');
+
     // Insert immutable design request into Supabase inbox.
     try {
       const { error: designErr } = await supabase.from('ai_furniture_designs').upsert({
@@ -162,12 +173,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         console.error('Supabase ai_furniture_designs upsert error:', designErr.message);
         return res.status(500).json({
           success: false,
-          message: 'Gagal menyimpan data desain custom ke Supabase.',
-          error: designErr.message
+          message: 'Gagal memproses data spesifikasi desain.'
         });
       }
 
-      const { error: insertErr } = await supabase.from('custom_design_requests').insert({
+      const insertPayload: Record<string, any> = {
         id: requestId,
         design_id: designId,
         conversation_id: conversationId,
@@ -180,30 +190,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         visualization_url: visualizationUrl,
         reference_attachments: attachmentSnapshot || [],
         status: 'submitted',
+        access_token_hash: accessTokenHash,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
-      });
+      };
 
-      if (insertErr) {
-        console.error('Supabase custom_design_requests insert error:', insertErr.message);
+      const insertRes = await supabase.from('custom_design_requests').insert([insertPayload]);
+
+      if (insertRes.error) {
+        // Sanitize error logging to ensure no accidental raw token output
+        const sanitizedErrMsg = (insertRes.error.message || '').replace(new RegExp(accessToken, 'g'), '[REDACTED]');
+        console.error('Supabase custom_design_requests insert error:', sanitizedErrMsg);
+
+        // Fail-closed schema classification:
+        // Identify specifically whether access_token_hash column or PostgREST schema cache is missing for this field
+        const errLower = sanitizedErrMsg.toLowerCase();
+        const isHashColumnMissing =
+          errLower.includes('access_token_hash') &&
+          (insertRes.error.code === '42703' || insertRes.error.code === 'PGRST204' || errLower.includes('schema cache') || errLower.includes('column'));
+
+        if (isHashColumnMissing) {
+          return res.status(503).json({
+            success: false,
+            message: 'Layanan pelacakan pengajuan sedang dalam pemeliharaan sistem. Silakan coba beberapa saat lagi.'
+          });
+        }
+
         return res.status(500).json({
           success: false,
-          message: 'Gagal menyimpan pengajuan ke inbox admin custom request.',
-          error: insertErr.message
+          message: 'Gagal memproses pengajuan pesanan custom.'
         });
       }
     } catch (dbErr: any) {
-      console.error('Supabase storage exception for custom request:', dbErr.message);
+      const rawErrMsg = dbErr?.message || String(dbErr);
+      const sanitizedDbErr = rawErrMsg.replace(new RegExp(accessToken, 'g'), '[REDACTED]');
+      console.error('Supabase storage exception for custom request:', sanitizedDbErr);
       return res.status(500).json({
         success: false,
-        message: 'Terjadi kesalahan saat menyimpan custom request ke Supabase.',
-        error: dbErr.message
+        message: 'Terjadi kesalahan sistem saat memproses pengajuan.'
       });
     }
 
     return res.status(200).json({
       success: true,
       request_id: requestId,
+      access_token: accessToken,
       reference_number: refNumber,
       status: 'submitted',
       visualization_url: visualizationUrl,
@@ -211,11 +242,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
 
   } catch (error: any) {
-    console.error('Error in /api/ai/custom-request:', error);
+    const rawErrMsg = error?.message || String(error);
+    const sanitizedErrMsg = generatedAccessToken
+      ? rawErrMsg.replace(new RegExp(generatedAccessToken, 'g'), '[REDACTED]')
+      : rawErrMsg;
+    console.error('Error in /api/ai/custom-request:', sanitizedErrMsg);
     return res.status(500).json({
       success: false,
-      message: 'Gagal mengajukan custom request.',
-      error: error.message
+      message: 'Gagal memproses permintaan.'
     });
   }
 }

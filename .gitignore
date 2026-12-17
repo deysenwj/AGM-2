@@ -49,3 +49,7 @@ supabase/.temp/
 __MACOSX/
 __pycache__/
 *.py[cod]
+
+# Development & production backups
+.env.worker.local
+.env.production.backup

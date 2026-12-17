@@ -1,4 +1,4 @@
-import type { FurnitureDesignState } from '../types/furniture';
+import type { FurnitureDesignState } from '../types/furniture.js';
 
 export interface VisualizationResult {
   status: 'ready' | 'failed' | 'not_configured' | 'stale';

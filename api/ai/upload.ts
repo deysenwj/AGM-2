@@ -2,7 +2,8 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { verifyAuth } from '../_lib/auth';
+import { verifyAuth } from '../_lib/auth.js';
+import { requireGuestCapability } from '../_lib/guestSession.js';
 
 // Centralized backend file validation constants
 const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
@@ -58,7 +59,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const { fileBase64, filename, mimeType, conversationId } = req.body || {};
     const auth = await verifyAuth(req);
+    if (req.headers.authorization && !auth.isAuthenticated) {
+      return res.status(401).json({ success: false, message: 'Invalid authorization.' });
+    }
     const userId = auth.isAuthenticated ? auth.userId : null;
+    if (!userId) {
+      if (typeof conversationId !== 'string') return res.status(400).json({ success: false, message: 'Conversation is required.' });
+      const guest = await requireGuestCapability(req, conversationId);
+      if ('error' in guest) {
+        const status = guest.error === 'unavailable' ? 503 : guest.error === 'forbidden' ? 403 : 401;
+        return res.status(status).json({ success: false, message: status === 503 ? 'Guest upload unavailable.' : 'Guest upload authorization required.' });
+      }
+    }
 
     if (!fileBase64 || typeof fileBase64 !== 'string') {
       return res.status(400).json({ success: false, message: 'Data file tidak valid.' });

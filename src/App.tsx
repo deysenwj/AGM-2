@@ -5,8 +5,20 @@ import AIChatWidget from './components/AIChatWidget';
 import { 
   Search, X, Menu, LayoutGrid, Package, 
   BarChart3, FileText, AlertTriangle, User, LogOut, Trash2, History, Archive, ClipboardList, MoreHorizontal,
-  ShoppingCart, Download, ArrowUpDown, Plus, Minus
+  ShoppingCart, Download, ArrowUpDown, Plus, Minus, Eye, EyeOff
 } from 'lucide-react';
+
+async function getAdminAuthHeaders(): Promise<HeadersInit> {
+  const sessionRes = await supabase.auth.getSession();
+  const accessToken = sessionRes.data.session?.access_token;
+  if (!accessToken) {
+    throw new Error('Session admin tidak valid. Silakan login kembali.');
+  }
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${accessToken}`
+  };
+}
 
 
 export interface Product {
@@ -361,15 +373,8 @@ export default function App() {
   const [isFetchingData, setIsFetchingData] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   
-  // Current logged in admin user state (Ardian or Widya)
-  const [currentAdminUser, setCurrentAdminUser] = useState<{ name: string; email: string } | null>(() => {
-    const saved = localStorage.getItem('agm2_admin_user');
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    const isOldMode = localStorage.getItem('agm2_admin_mode') === 'true';
-    return isOldMode ? { name: 'Ardian', email: 'deysen10@gmail.com' } : null;
-  });
+  // Current logged in admin user state (Ardian or Widya) - driven strictly by validated Supabase session
+  const [currentAdminUser, setCurrentAdminUser] = useState<{ name: string; email: string } | null>(null);
   const isAdmin = Boolean(currentAdminUser);
 
   const [currentView, setCurrentView] = useState<'catalog' | 'stock' | 'dashboard' | 'nota' | 'custom-requests' | 'stock-alerts'>('catalog');
@@ -749,6 +754,7 @@ export default function App() {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -1087,6 +1093,17 @@ export default function App() {
 
 
 
+  // Trigger coordinated data sync for authenticated admin users
+  const refreshAdminData = React.useCallback(async () => {
+    await Promise.all([
+      fetchProducts(2, false),
+      fetchTransactions(3),
+      fetchDeletedLogs(),
+      fetchStockHistory(),
+      fetchCustomRequests()
+    ]);
+  }, []);
+
   const addTransaction = async (tx: Transaction) => {
     const rawDate = tx.dateRaw || new Date().toISOString();
     const txWithRawDate: Transaction = { 
@@ -1390,28 +1407,97 @@ export default function App() {
   // Initial load: fetch data THEN connect realtime; re-sync on visibility change (mobile tab resume)
   useEffect(() => {
     let cleanupRealtime: (() => void) | null = null;
+    let authListenerSubscription: { unsubscribe: () => void } | null = null;
 
-    // Fetch all tables concurrently (in parallel) to cut initial load time in half
-    Promise.all([
-      fetchProducts(1, true),
-      fetchDeletedLogs(),
-      fetchStockHistory(),
-      fetchCustomRequests(),
-      new Promise(r => setTimeout(r, 100)).then(() => fetchTransactions())
-    ]).then(() => {
+    // Helper to map auth user to admin name (consistent with is_admin() in database)
+    const resolveAdminUser = (user: { id?: string; email?: string } | null | undefined) => {
+      if (!user) return null;
+      const email = user.email?.toLowerCase();
+      const id = user.id?.toLowerCase();
+      if (email === 'deysen10@gmail.com' || id === 'c2f86d88-40d4-446d-a496-a8d4577f6427') {
+        return { name: 'Ardian', email: 'deysen10@gmail.com' };
+      }
+      if (email === 'deysen95@gmail.com' || id === '25382933-7132-46b4-84ec-c7fe45138a87') {
+        return { name: 'Widya', email: 'deysen95@gmail.com' };
+      }
+      return null;
+    };
+
+    // Initialize session and data
+    const initApp = async () => {
+      let isAuthedAdmin = false;
+
+      if (isSupabaseConfigured) {
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          const adminObj = resolveAdminUser(session?.user);
+          if (adminObj) {
+            isAuthedAdmin = true;
+            setCurrentAdminUser(adminObj);
+          } else {
+            setCurrentAdminUser(null);
+          }
+        } catch {
+          setCurrentAdminUser(null);
+        }
+      }
+
+      if (isAuthedAdmin) {
+        // Authenticated admin: load full dataset
+        await Promise.all([
+          fetchProducts(1, true),
+          fetchDeletedLogs(),
+          fetchStockHistory(),
+          fetchCustomRequests(),
+          fetchTransactions(3)
+        ]);
+      } else {
+        // Guest / unauthenticated: load public catalog only
+        await fetchProducts(1, true);
+      }
+
       if (isSupabaseConfigured && import.meta.env.VITE_SUPABASE_REALTIME_ENABLED === 'true') {
         cleanupRealtime = setupRealtime();
       }
-    });
+    };
+
+    initApp();
+
+    // Listen to Supabase Auth state changes (sign in, sign out, token refresh)
+    if (isSupabaseConfigured) {
+      const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
+        const adminObj = resolveAdminUser(session?.user);
+        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+          if (adminObj) {
+            setCurrentAdminUser(adminObj);
+            await refreshAdminData();
+          } else {
+            setCurrentAdminUser(null);
+          }
+        } else if (event === 'SIGNED_OUT') {
+          setCurrentAdminUser(null);
+          setActiveOnlineAdmins([]);
+          setTransactions([]);
+          setDeletedProductsHistory([]);
+          setStockHistory([]);
+          setCustomRequests([]);
+          setCurrentView('catalog');
+        }
+      });
+      authListenerSubscription = authListener.subscription;
+    }
 
     // Re-sync when user returns to tab (critical for mobile where browser suspends tabs)
     // Run silently in the background (showSpinner = false) for zero layout flicker
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         fetchProducts(2, false);
-        fetchDeletedLogs();
-        fetchStockHistory();
-        new Promise(r => setTimeout(r, 100)).then(() => fetchTransactions());
+        if (currentAdminUser) {
+          fetchDeletedLogs();
+          fetchStockHistory();
+          fetchCustomRequests();
+          fetchTransactions(2);
+        }
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
@@ -1419,23 +1505,17 @@ export default function App() {
     // Automatic background polling interval (every 30s) to keep data fresh automatically
     const autoSyncInterval = setInterval(() => {
       fetchProducts(1, false);
-      fetchDeletedLogs();
-      fetchStockHistory();
-      fetchTransactions();
+      if (currentAdminUser) {
+        fetchDeletedLogs();
+        fetchStockHistory();
+        fetchCustomRequests();
+        fetchTransactions(1);
+      }
     }, 30000);
 
-    const auth = localStorage.getItem('agm2_admin_mode');
-    if (auth === 'true') {
-      const savedUser = localStorage.getItem('agm2_admin_user');
-      if (savedUser) {
-        try { setCurrentAdminUser(JSON.parse(savedUser)); } catch {}
-      } else {
-        setCurrentAdminUser({ name: 'Ardian', email: 'deysen10@gmail.com' });
-      }
-    }
-
     return () => {
-      if (cleanupRealtime) cleanupRealtime(); // Call the cleanup function
+      if (cleanupRealtime) cleanupRealtime();
+      if (authListenerSubscription) authListenerSubscription.unsubscribe();
       document.removeEventListener('visibilitychange', handleVisibility);
       clearInterval(autoSyncInterval);
     };
@@ -1577,9 +1657,7 @@ export default function App() {
       // Call the API Route
       const response = await fetch('/api/cloudinary-upload', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: await getAdminAuthHeaders(),
         body: JSON.stringify({ image: base64Image }),
       });
 
@@ -1603,9 +1681,7 @@ export default function App() {
             try {
               await fetch('/api/cloudinary-delete', {
                 method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                },
+                headers: await getAdminAuthHeaders(),
                 body: JSON.stringify({ public_id: oldProduct.image_public_id }),
               });
             } catch (e) {
@@ -1648,112 +1724,104 @@ export default function App() {
     }
   }, [formCategory, formSubcategory]);
 
-  // Auth Handling for Admin Users (Ardian & Widya)
+  // Auth Handling for Admin Users (Ardian & Widya) - SHARED USERNAME 'admin'
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAuthenticating) return;
+
     setIsAuthenticating(true);
     setLoginError('');
 
     const inputClean = username.trim().toLowerCase();
     const passClean = password.trim();
 
-    // Determine candidate accounts to test with Supabase Auth
-    let candidateAccounts: { name: string; email: string }[] = [];
-
-    if (inputClean.includes('widya') || inputClean === 'deysen95@gmail.com' || passClean.toLowerCase().includes('widya')) {
-      candidateAccounts = [
-        { name: 'Widya', email: 'deysen95@gmail.com' },
-        { name: 'Ardian', email: 'deysen10@gmail.com' }
-      ];
-    } else if (inputClean.includes('ardian') || inputClean === 'deysen10@gmail.com' || passClean.toLowerCase().includes('ardian')) {
-      candidateAccounts = [
-        { name: 'Ardian', email: 'deysen10@gmail.com' },
-        { name: 'Widya', email: 'deysen95@gmail.com' }
-      ];
-    } else {
-      // Default 'admin' username: test both Widya & Ardian accounts
-      candidateAccounts = [
-        { name: 'Widya', email: 'deysen95@gmail.com' },
-        { name: 'Ardian', email: 'deysen10@gmail.com' }
-      ];
+    if (!isSupabaseConfigured) {
+      setIsAuthenticating(false);
+      setLoginError('Koneksi Supabase belum terkonfigurasi.');
+      return;
     }
 
-    if (isSupabaseConfigured) {
-      for (const account of candidateAccounts) {
-        try {
-          const { data, error } = await supabase.auth.signInWithPassword({
-            email: account.email,
-            password: passClean,
-          });
+    if (inputClean !== 'admin') {
+      setIsAuthenticating(false);
+      setLoginError('Username tidak terdaftar. Gunakan username "admin".');
+      return;
+    }
 
-          if (!error && data?.user) {
-            const userObj = { name: account.name, email: data.user.email || account.email };
-            setCurrentAdminUser(userObj);
-            localStorage.setItem('agm2_admin_user', JSON.stringify(userObj));
-            localStorage.setItem('agm2_admin_mode', 'true');
-            setIsLoginOpen(false);
-            setUsername('');
-            setPassword('');
-            triggerToast(`Autentikasi Berhasil. Selamat Datang Admin ${account.name}!`);
-            setIsAuthenticating(false);
-            return;
-          }
-        } catch (err) {
-          console.warn('Supabase auth attempt error:', err);
+    if (!passClean) {
+      setIsAuthenticating(false);
+      setLoginError('Password tidak boleh kosong.');
+      return;
+    }
+
+    // Helper to test single Supabase account
+    const tryAuth = async (account: { name: string; email: string }) => {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: account.email,
+          password: passClean,
+        });
+
+        if (!error && data?.session && data?.user) {
+          return { success: true, user: { name: account.name, email: data.user.email || account.email }, error: null };
         }
+        return { success: false, user: null, error };
+      } catch (err: any) {
+        return { success: false, user: null, error: err };
       }
-    }
+    };
 
-    // Local fallback check
-    if (
-      (inputClean.includes('widya') || inputClean.includes('deysen95') || passClean.toLowerCase().includes('widya')) &&
-      (passClean === 'kambing123' || passClean === 'widya123')
-    ) {
-      const userObj = { name: 'Widya', email: 'deysen95@gmail.com' };
-      setCurrentAdminUser(userObj);
-      localStorage.setItem('agm2_admin_user', JSON.stringify(userObj));
-      localStorage.setItem('agm2_admin_mode', 'true');
+    // Step 1: Try Ardian account first
+    const resArdian = await tryAuth({ name: 'Ardian', email: 'deysen10@gmail.com' });
+    if (resArdian.success && resArdian.user) {
+      setCurrentAdminUser(resArdian.user);
       setIsLoginOpen(false);
       setUsername('');
       setPassword('');
-      triggerToast('Autentikasi Berhasil. Selamat Datang Admin Widya!');
+      triggerToast(`Autentikasi Berhasil. Selamat Datang Admin ${resArdian.user.name}!`);
       setIsAuthenticating(false);
+      await refreshAdminData();
       return;
     }
 
-    if (
-      (inputClean.includes('ardian') || inputClean.includes('deysen10') || (inputClean === 'admin' && (passClean === 'kambing123' || passClean === 'ardian123'))) &&
-      (passClean === 'kambing123' || passClean === 'ardian123')
-    ) {
-      const userObj = { name: 'Ardian', email: 'deysen10@gmail.com' };
-      setCurrentAdminUser(userObj);
-      localStorage.setItem('agm2_admin_user', JSON.stringify(userObj));
-      localStorage.setItem('agm2_admin_mode', 'true');
+    // Inspect Ardian failure cause
+    const errArdian = resArdian.error;
+    const isInvalidCreds = errArdian?.message?.toLowerCase().includes('invalid login credentials') ||
+      errArdian?.message?.toLowerCase().includes('invalid_grant') ||
+      errArdian?.status === 400;
+
+    // Only fallback to Widya if Ardian failed due to invalid credentials (password mismatch)
+    // Abort if failure was due to rate limit, network timeout, or server error
+    if (!isInvalidCreds) {
+      setIsAuthenticating(false);
+      const isRateLimit = errArdian?.status === 429 || errArdian?.message?.toLowerCase().includes('rate limit');
+      setLoginError(isRateLimit 
+        ? 'Terlalu banyak percobaan login. Silakan tunggu beberapa saat.' 
+        : (errArdian?.message || 'Gagal terhubung ke layanan autentikasi.'));
+      return;
+    }
+
+    // Step 2: Try Widya account
+    const resWidya = await tryAuth({ name: 'Widya', email: 'deysen95@gmail.com' });
+    if (resWidya.success && resWidya.user) {
+      setCurrentAdminUser(resWidya.user);
       setIsLoginOpen(false);
       setUsername('');
       setPassword('');
-      triggerToast('Autentikasi Berhasil. Selamat Datang Admin Ardian!');
+      triggerToast(`Autentikasi Berhasil. Selamat Datang Admin ${resWidya.user.name}!`);
       setIsAuthenticating(false);
+      await refreshAdminData();
       return;
     }
 
-    if (
-      inputClean === 'admin' && (passClean === 'widya123' || passClean === 'kambing123')
-    ) {
-      const userObj = { name: 'Widya', email: 'deysen95@gmail.com' };
-      setCurrentAdminUser(userObj);
-      localStorage.setItem('agm2_admin_user', JSON.stringify(userObj));
-      localStorage.setItem('agm2_admin_mode', 'true');
-      setIsLoginOpen(false);
-      setUsername('');
-      setPassword('');
-      triggerToast('Autentikasi Berhasil. Selamat Datang Admin Widya!');
-      setIsAuthenticating(false);
-      return;
-    }
-
+    // Both accounts failed
     setIsAuthenticating(false);
-    setLoginError('Email / Username atau Password salah.');
+    const errWidya = resWidya.error;
+    const isRateLimitWidya = errWidya?.status === 429 || errWidya?.message?.toLowerCase().includes('rate limit');
+    if (isRateLimitWidya) {
+      setLoginError('Terlalu banyak percobaan login. Silakan tunggu beberapa saat.');
+    } else {
+      setLoginError('Username atau Password salah.');
+    }
   };
 
   const handleLogout = async () => {
@@ -1767,10 +1835,22 @@ export default function App() {
 
     setCurrentAdminUser(null);
     setActiveOnlineAdmins([]);
-    localStorage.setItem('agm2_admin_mode', 'false');
+    localStorage.removeItem('agm2_admin_mode');
     localStorage.removeItem('agm2_admin_user');
+    localStorage.removeItem('agm2_transactions');
+    localStorage.removeItem('agm2_deleted_products_history');
+    localStorage.removeItem('agm2_stock_history');
+
+    // Reset admin in-memory data
+    setTransactions([]);
+    setDeletedProductsHistory([]);
+    setStockHistory([]);
+    setCustomRequests([]);
+
     if (isSupabaseConfigured) {
-      supabase.auth.signOut().catch(() => {});
+      try {
+        await supabase.auth.signOut();
+      } catch {}
     }
     setCurrentView('catalog');
     triggerToast('Berhasil Keluar');
@@ -2037,9 +2117,7 @@ export default function App() {
         try {
           await fetch('/api/cloudinary-delete', {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
+            headers: await getAdminAuthHeaders(),
             body: JSON.stringify({ public_id: oldProduct.image_public_id }),
           });
         } catch (error) {
@@ -5080,12 +5158,13 @@ export default function App() {
 
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               <div className="relative group">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 ml-1">Email / Username</label>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5 ml-1">Username</label>
                 <input
                   type="text"
                   required
-                  className="w-full bg-slate-100 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 transition-all outline-none"
-                  placeholder="Masukkan email atau username"
+                  disabled={isAuthenticating}
+                  className="w-full bg-slate-100 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 transition-all outline-none disabled:opacity-50"
+                  placeholder="admin"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   autoComplete="username"
@@ -5101,20 +5180,29 @@ export default function App() {
               <div className="relative group">
                 <label className="block text-xs font-bold text-slate-700 mb-1.5 ml-1">Password</label>
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
-                  className="w-full bg-slate-100 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 transition-all outline-none"
+                  disabled={isAuthenticating}
+                  className="w-full bg-slate-100 border border-slate-200 rounded-xl px-4 py-2.5 pr-10 text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-slate-900 transition-all outline-none disabled:opacity-50"
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="current-password"
                 />
-                <div className="absolute inset-y-0 right-0 flex items-center pr-3 pt-5 text-slate-400 pointer-events-none">
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                  </svg>
-                </div>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  disabled={isAuthenticating}
+                  onClick={() => setShowPassword(prev => !prev)}
+                  className="absolute inset-y-0 right-0 flex items-center pr-3 pt-5 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+                  title={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
               </div>
 
               <button

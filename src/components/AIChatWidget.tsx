@@ -410,12 +410,30 @@ const AIChatWidget: React.FC = () => {
 
 
   const [customRequestRecord, setCustomRequestRecord] = useState<any | null>(null);
-  const lastNotifiedStatusRef = React.useRef<Record<string, string>>({});
+  const [activeCustomRequestId, setActiveCustomRequestId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('agm2_active_custom_req_id');
+    } catch {
+      return null;
+    }
+  });
+  const [activeCustomRequestToken, setActiveCustomRequestToken] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('agm2_active_custom_req_token');
+    } catch {
+      return null;
+    }
+  });
 
-  // Fetch initial request status & listen to Realtime updates for customer
+  const lastNotifiedStatusRef = React.useRef<Record<string, string>>({});
+  const isPollingRef = React.useRef<boolean>(false);
+
+  // Secure capability-token-based status polling for custom requests (Guest Safe)
   useEffect(() => {
-    if (!isOpen || !conversationIdRef.current) return;
-    const currentConvId = conversationIdRef.current;
+    if (!isOpen || !activeCustomRequestId || !activeCustomRequestToken) return;
+
+    let isMounted = true;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
     const processNotification = (newRecord: any) => {
       const reqId = newRecord.id;
@@ -456,57 +474,69 @@ const AIChatWidget: React.FC = () => {
       lastNotifiedStatusRef.current[reqId] = newStatus;
     };
 
-    const fetchStatus = async () => {
+    const fetchStatusViaBackend = async (): Promise<string | null> => {
+      if (isPollingRef.current) return null;
+      isPollingRef.current = true;
       try {
-        const { data } = await supabase
-          .from('custom_design_requests')
-          .select('*')
-          .eq('conversation_id', currentConvId)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
+        const res = await fetch('/api/customer/request-status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            request_id: activeCustomRequestId,
+            access_token: activeCustomRequestToken
+          })
+        });
 
-        if (data) {
-          setCustomRequestRecord(data);
-          lastNotifiedStatusRef.current[data.id] = (data.status || '').toLowerCase();
-          if (data.status && data.status !== 'draft') {
-            setIsSubmittedCustomReq(true);
-            setSubmittedRefNum(data.reference_number);
+        if (!isMounted) return null;
+
+        if (res.status === 404) {
+          // Token expired or invalid, stop polling
+          return 'expired';
+        }
+
+        if (res.ok) {
+          const resData = await res.json();
+          if (resData.success && resData.request) {
+            const req = resData.request;
+            setCustomRequestRecord(req);
+            processNotification(req);
+            if (req.status && req.status !== 'draft') {
+              setIsSubmittedCustomReq(true);
+              setSubmittedRefNum(req.reference_number);
+            }
+            return (req.status || '').toLowerCase();
           }
         }
       } catch (err) {
-        console.warn('Customer request status fetch exception:', err);
+        console.warn('Customer request status fetch error:', err);
+      } finally {
+        isPollingRef.current = false;
       }
+      return null;
     };
 
-    fetchStatus();
+    // Initial check on mount/open
+    const runPollLoop = async () => {
+      const status = await fetchStatusViaBackend();
+      if (!isMounted) return;
 
-    const channel = supabase
-      .channel(`customer-custom-req-${currentConvId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'custom_design_requests',
-          filter: `conversation_id=eq.${currentConvId}`
-        },
-        (payload) => {
-          if (payload.new) {
-            const newRec = payload.new;
-            processNotification(newRec);
-            setCustomRequestRecord(newRec);
-            setIsSubmittedCustomReq(true);
-            setSubmittedRefNum((newRec as any).reference_number);
-          }
-        }
-      )
-      .subscribe();
+      // Stop polling on terminal statuses or invalid tokens
+      const terminalStatuses = ['completed', 'rejected', 'expired'];
+      if (status && terminalStatuses.includes(status)) {
+        return;
+      }
+
+      // Schedule next poll interval (12 seconds)
+      pollTimer = setTimeout(runPollLoop, 12000);
+    };
+
+    runPollLoop();
 
     return () => {
-      supabase.removeChannel(channel);
+      isMounted = false;
+      if (pollTimer) clearTimeout(pollTimer);
     };
-  }, [isOpen]);
+  }, [isOpen, activeCustomRequestId, activeCustomRequestToken]);
 
 
 
@@ -720,6 +750,25 @@ const AIChatWidget: React.FC = () => {
 
       if (activeFile) {
         setLoadingStatusText('Memproses file...');
+        if (!accessToken) {
+          let capabilityResponse = await fetch('/api/ai/guest-session/capability', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ conversationId: conversationIdRef.current })
+          });
+          if (capabilityResponse.status === 401) {
+            const sessionResponse = await fetch('/api/ai/guest-session', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ conversationId: conversationIdRef.current })
+            });
+            if (!sessionResponse.ok) throw new Error('Sesi guest tidak tersedia.');
+            capabilityResponse = await fetch('/api/ai/guest-session/capability', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ conversationId: conversationIdRef.current })
+            });
+          }
+          if (!capabilityResponse.ok) throw new Error('Otorisasi upload tidak tersedia.');
+          if (!capabilityResponse.ok) throw new Error('Otorisasi upload tidak valid.');
+        }
         const base64Data = await convertFileToBase64(activeFile);
         
         const uploadResponse = await fetch('/api/ai/upload', {
@@ -849,6 +898,21 @@ const AIChatWidget: React.FC = () => {
 
       const refNum = data.reference_number || 'AGM-CUSTOM-REQUEST';
       setSubmittedRefNum(refNum);
+
+      if (data.request_id) {
+        setActiveCustomRequestId(data.request_id);
+        try {
+          localStorage.setItem('agm2_active_custom_req_id', data.request_id);
+        } catch {}
+      }
+
+      if (data.access_token) {
+        setActiveCustomRequestToken(data.access_token);
+        try {
+          localStorage.setItem('agm2_active_custom_req_token', data.access_token);
+        } catch {}
+      }
+
       setCustomRequestRecord({
         id: data.request_id,
         reference_number: refNum,
@@ -883,12 +947,17 @@ const AIChatWidget: React.FC = () => {
     setSelectedFile(null);
     setActiveDesignState(null);
     setIsSubmittedCustomReq(false);
+    setActiveCustomRequestId(null);
+    setActiveCustomRequestToken(null);
+    setCustomRequestRecord(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
     const newId = generateUuid();
     conversationIdRef.current = newId;
     try {
       localStorage.removeItem('agm2_ai_chat_history');
       localStorage.removeItem('agm2_ai_active_design');
+      localStorage.removeItem('agm2_active_custom_req_id');
+      localStorage.removeItem('agm2_active_custom_req_token');
       localStorage.setItem('agm2_ai_conv_id', newId);
     } catch {}
     setCurrentJobId(null);
