@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+type PostgrestErrorWithStatus = { status?: number; name?: string; code?: string; message?: string; details?: string; hint?: string };
 
 export default async function handler(
   req: VercelRequest,
@@ -44,8 +45,8 @@ export default async function handler(
     '';
 
   const supabaseKey =
-    process.env.SUPABASE_WORKER_KEY ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_WORKER_KEY ||
     '';
 
   if (!supabaseUrl || !supabaseKey) {
@@ -66,7 +67,7 @@ export default async function handler(
       .maybeSingle();
 
     if (error) {
-      console.error('Job status lookup failed:', error.message);
+      console.error(JSON.stringify({ stage: 'job-status.lookup', name: error?.name, code: error?.code, message: error?.message, details: error?.details, hint: error?.hint, status: (error as PostgrestErrorWithStatus).status }));
       return res.status(500).json({
         success: false,
         message: 'Unable to check job status.'
@@ -130,7 +131,7 @@ export default async function handler(
       error: isCancelled ? 'Job dibatalkan oleh pengguna.' : job.error
     });
   } catch (err) {
-    console.error('Job status API exception:', err);
+    console.error(JSON.stringify({ stage: 'job-status.exception', name: err instanceof Error ? err.name : typeof err, message: err instanceof Error ? err.message : 'unknown' }));
     return res.status(500).json({
       success: false,
       message: 'Internal server error.'

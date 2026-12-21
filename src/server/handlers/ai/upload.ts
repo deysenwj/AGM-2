@@ -126,25 +126,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const attachmentId = generateUuid();
     const sourceCategory = req.body?.source || (isImage ? 'furniture_reference' : 'document');
 
-    // 5. Database Record Insertion in Supabase ai_attachments if table exists
+    // 5. Database Record Insertion in Supabase ai_attachments
     if (supabase) {
-      try {
-        await supabase.from('ai_attachments').insert({
-          id: attachmentId,
-          conversation_id: conversationId || generateUuid(),
-          user_id: userId,
-          filename: cleanFilename,
-          mime_type: cleanMimeType || 'application/octet-stream',
-          size: fileSizeBytes,
-          storage_path: uploadResult.public_id,
-          storage_url: uploadResult.secure_url,
-          status: 'uploaded',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
+      const { error: dbErr } = await supabase.from('ai_attachments').insert({
+        id: attachmentId,
+        conversation_id: conversationId || generateUuid(),
+        user_id: userId,
+        filename: cleanFilename,
+        mime_type: cleanMimeType || 'application/octet-stream',
+        size: fileSizeBytes,
+        storage_path: uploadResult.public_id,
+        storage_url: uploadResult.secure_url,
+        status: 'uploaded',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      });
+
+      if (dbErr) {
+        console.error('Supabase ai_attachments insert failed, executing compensating Cloudinary cleanup:', dbErr);
+        try {
+          await cloudinary.uploader.destroy(uploadResult.public_id, {
+            resource_type: isImage ? 'image' : 'raw'
+          });
+          console.log(`Compensating cleanup succeeded for orphan public_id: ${uploadResult.public_id}`);
+        } catch (cleanupErr: any) {
+          console.error(`CRITICAL: Compensating Cloudinary cleanup failed for public_id ${uploadResult.public_id}:`, cleanupErr?.message || cleanupErr);
+        }
+        return res.status(500).json({
+          success: false,
+          message: 'Gagal menyimpan metadata file ke database.',
+          error: dbErr.message || 'Database insert failed'
         });
-      } catch (dbErr) {
-        console.warn('Could not insert attachment into Supabase ai_attachments table:', dbErr);
       }
+    } else {
+      console.warn('Supabase client not configured; skipping ai_attachments persistence.');
     }
 
     return res.status(200).json({

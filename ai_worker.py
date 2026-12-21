@@ -13,10 +13,16 @@ import openpyxl
 from supabase import create_client, Client
 from dotenv import load_dotenv
 
-load_dotenv(dotenv_path='./.env.worker')
+# Load only an explicitly requested env file; container deployments inject env directly.
+_worker_env_file = os.environ.get("AGM_WORKER_ENV_FILE")
+if _worker_env_file:
+    load_dotenv(dotenv_path=_worker_env_file, override=False)
 
 SUPABASE_URL: str = os.environ.get("SUPABASE_URL")
 SUPABASE_WORKER_KEY: str = os.environ.get("SUPABASE_WORKER_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+WORKER_TARGET: str = os.environ.get("WORKER_TARGET", "vps").strip().lower()
+if WORKER_TARGET not in {"local", "vps"}:
+    raise RuntimeError("WORKER_TARGET must be local or vps")
 
 if not SUPABASE_URL or not SUPABASE_WORKER_KEY:
     print("Error: SUPABASE_URL or SUPABASE_WORKER_KEY environment variables are not set in .env.worker")
@@ -250,11 +256,19 @@ def extract_door_count(text: str):
 
 
 def product_matches_constraints(item, prompt: str) -> bool:
+    searchable = " ".join(str(item.get(k, "")) for k in ("name", "subcategory", "description")).lower()
     doors = extract_door_count(prompt)
-    if doors is None:
-        return True
-    searchable = " ".join(str(item.get(k, "")) for k in ("name", "subcategory", "description"))
-    return bool(re.search(rf"\b{doors}\s*(?:pintu|pt)\b", searchable.lower()))
+    if doors is not None:
+        if not re.search(rf"\b{doors}\s*(?:pintu|pt)\b", searchable):
+            return False
+    lower_prompt = prompt.lower()
+    if "acp" in lower_prompt and "kaca" not in lower_prompt:
+        if "acp" not in searchable:
+            return False
+    elif "kaca" in lower_prompt and "acp" not in lower_prompt:
+        if "kaca" not in searchable:
+            return False
+    return True
 
 
 def normalize_hermes_product_block(text: str, products) -> str:
@@ -297,15 +311,18 @@ def catalog_fact_response(prompt: str, items):
         name = item.get("name", "Produk")
         price = int(item.get("price") or 0)
         discount = int(item.get("discount") or 0)
+        final_price = max(0, price - discount)
+        formatted_price = f"{final_price:,.0f}".replace(",", ".")
         if "harga" in lower:
-            lines.append(f"**{name}**: Rp {max(0, price - discount):,.0f}; stok {item.get('stock', 0)} {item.get('unit', 'Pcs')}.")
+            lines.append(f"**{name}**: Rp {formatted_price}; stok {item.get('stock', 0)} {item.get('unit', 'Pcs')}.")
         elif "stok" in lower:
             lines.append(f"**{name}**: stok {item.get('stock', 0)} {item.get('unit', 'Pcs')}.")
         elif "subkategori" in lower:
             lines.append(f"**{name}**: subkategori {item.get('subcategory') or item.get('category') or 'belum tercatat'}.")
         else:
             lines.append(f"**{name}**: {item.get('description') or 'Deskripsi/material belum tercatat di katalog.'}")
-    return "\n".join(lines) + "\n\nSilakan hubungi CS AGM untuk konfirmasi detail terbaru."
+    base_text = "\n".join(lines) + "\n\nSilakan hubungi CS AGM untuk konfirmasi detail terbaru."
+    return normalize_hermes_product_block(base_text, items[:3])
 
 
 def call_hermes_cli(prompt: str, conversation_id: str = None, history=None) -> str:
@@ -313,49 +330,19 @@ def call_hermes_cli(prompt: str, conversation_id: str = None, history=None) -> s
     base_url = (os.environ.get("HERMES_API_URL") or "http://hermes-gateway:8642").strip().rstrip("/")
     api_key = os.environ.get("HERMES_API_KEY", "").strip()
     model = os.environ.get("HERMES_MODEL", "my-combo").strip() or "my-combo"
+
     messages = [
         {"role": "system", "content": SYSTEM_CONSULTANT_INSTRUCTION},
-        {"role": "system", "content": load_project_context()},
-        *(history or [])[-12:],
-        {"role": "user", "content": prompt},
     ]
-    payload = json.dumps({"model": model, "messages": messages, "stream": False}).encode("utf-8")
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    if conversation_id:
-        headers.update({"X-Hermes-Session-Id": conversation_id, "X-Hermes-Session-Key": f"agm-2:{conversation_id}"})
-    endpoint = f"{base_url}/v1/chat/completions"
-    try:
-        request = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
-        with urllib.request.urlopen(request, timeout=120) as response:
-            data = json.loads(response.read().decode("utf-8", errors="replace"))
-        choice = (data.get("choices") or [{}])[0]
-        content = choice.get("message", {}).get("content", "")
-        if isinstance(content, list):
-            content = "".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
-        if not isinstance(content, str) or not content.strip():
-            raise RuntimeError(f"Hermes runtime returned empty content (finish_reason={choice.get('finish_reason')})")
-        return content.strip()
-    except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"Hermes runtime HTTP {exc.code}") from exc
-    except (urllib.error.URLError, TimeoutError) as exc:
-        raise RuntimeError(f"Hermes runtime unavailable at {endpoint}: {exc}") from exc
-    except json.JSONDecodeError as exc:
-        raise RuntimeError("Hermes runtime returned invalid JSON") from exc
 
+    # Only include heavy project context when the query is specifically about project/codebase architecture
+    lower_prompt = prompt.lower()
+    if any(k in lower_prompt for k in ("codebase", "arsitektur", "architecture", "skema database", "endpoint api", "migrasi supabase")):
+        messages.append({"role": "system", "content": load_project_context()})
 
+    messages.extend((history or [])[-8:])
+    messages.append({"role": "user", "content": prompt})
 
-
-    base_url = (os.environ.get("HERMES_API_URL") or "http://hermes-gateway:8642").strip().rstrip("/")
-    api_key = os.environ.get("HERMES_API_KEY", "").strip()
-    model = os.environ.get("HERMES_MODEL", "my-combo").strip() or "my-combo"
-    messages = [
-        {"role": "system", "content": SYSTEM_CONSULTANT_INSTRUCTION},
-        {"role": "system", "content": load_project_context()},
-        *(history or [])[-12:],
-        {"role": "user", "content": prompt},
-    ]
     payload = json.dumps({"model": model, "messages": messages, "stream": False}).encode("utf-8")
     headers = {"Content-Type": "application/json"}
     if api_key:
@@ -656,11 +643,19 @@ def process_ai_job(job):
                 return score
 
             ranked_items = sorted(catalog_items, key=lambda it: (score_item(it), it.get("stock", 0)), reverse=True)
-            has_catalog_match = any(score_item(it) > 0 for it in ranked_items)
-            matched_catalog_items = [(item, score_item(item)) for item in ranked_items if product_matches_constraints(item, user_prompt)][:3]
-            # Strict constraints: never recommend unrelated door counts.
+            broad_catalog_query = any(k in user_norm for k in ("harga", "stok", "produk yang tersedia", "katalog"))
+            custom_query = any(k in user_norm for k in ("custom", "pesanan furniture", "pesanan mebel"))
+            kitchen_query = any(k in user_norm for k in ("dapur", "kitchen"))
+            def query_relevant(item):
+                searchable = normalize_text(" ".join(str(item.get(k, "")) for k in ("name", "category", "subcategory", "description")))
+                if custom_query:
+                    return False
+                if kitchen_query and not any(k in searchable for k in ("dapur", "kitchen")):
+                    return False
+                return product_matches_constraints(item, user_prompt)
+            matched_catalog_items = [(item, score_item(item)) for item in ranked_items if (score_item(item) > 0 or broad_catalog_query) and query_relevant(item)][:3]
             has_catalog_match = bool(matched_catalog_items)
-            top_items = ranked_items[:30] if any(score_item(it) > 0 for it in ranked_items) else catalog_items[:30]
+            top_items = ranked_items[:30] if any(score_item(it) > 0 for it in ranked_items) else (catalog_items[:30] if broad_catalog_query else [])
 
             if ranked_items and score_item(ranked_items[0]) > 0:
                 top_item = ranked_items[0]
@@ -706,14 +701,13 @@ def process_ai_job(job):
             else:
                 catalog_context += "Katalog sementara tidak tersedia; gunakan panduan resmi katalog AGM.\n[/KATALOG SUPABASE]"
 
-        # If user asks about product photo, dimensions, or visual details and top product image is available
+        # If user explicitly asks to inspect/see a photo or visual detail, and top product image is available
         if not vision_context and top_product_image_url:
-            is_product_visual_query = any(k in prompt_lower for k in [
-                'gambar', 'foto', 'lihat', 'ukuran', 'dimensi', 'panjang', 'lebar',
-                'tinggi', 'stiker', 'muat', 'cm', 'meter', 'detail', 'bentuk', 'pintu'
-            ])
-            if is_product_visual_query:
-                print(f"[{time.strftime('%H:%M:%S')}] Product catalog image detected for {top_product_name}. Triggering 9Router Vision analysis...")
+            is_explicit_visual_query = any(k in prompt_lower for k in [
+                'gambar', 'foto', 'lihat foto', 'lihat gambar', 'tampak', 'stiker motif'
+            ]) and any(k in prompt_lower for k in ['lihat', 'tampilkan', 'seperti apa', 'cek', 'bentuk', 'motif'])
+            if is_explicit_visual_query:
+                print(f"[{time.strftime('%H:%M:%S')}] Explicit product image inspection requested for {top_product_name}. Triggering 9Router Vision analysis...")
                 prod_vis = analyze_furniture_visualization_9router(top_product_image_url, user_prompt, incoming_design_state)
                 if prod_vis:
                     vision_context = f"[PRODUCT CATALOG IMAGE INSPECTION: {top_product_name}]\nImage URL: {top_product_image_url}\nObservation: {prod_vis}\n\n"
@@ -893,7 +887,7 @@ def claim_ai_job():
     """Atomically claim one pending job using claim_ai_job() RPC (FOR UPDATE SKIP LOCKED).
     Returns job dict or None if no pending jobs available."""
     try:
-        result = supabase.rpc("claim_ai_job").execute()
+        result = supabase.rpc("claim_ai_job", {"p_worker_target": WORKER_TARGET}).execute()
         rows = result.data or []
         if rows:
             return rows[0]

@@ -26,6 +26,7 @@ const routes: Record<string, (req: VercelRequest, res: VercelResponse) => unknow
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const route = typeof req.query.route === 'string' ? req.query.route : '';
+  console.info(`[AGM TRACE] ${new Date().toISOString()} stage=dispatcher-entry id=${String(req.query.request_id || 'unknown')} method=${req.method} path=${route}`);
   const target = routes[route];
   if (!target) return res.status(404).json({ success: false, message: 'Not Found' });
   return target(req, res);

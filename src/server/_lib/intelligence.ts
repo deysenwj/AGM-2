@@ -207,41 +207,41 @@ export function parseColor(text: string): string | undefined {
 export function parseCategoryOrSubcategory(text: string): { category?: string; subcategory?: string } {
   const clean = text.toLowerCase();
 
-  if (/lemari pakaian|lemari baju|wardrobe|almari/i.test(clean)) {
+  if (/lemari pakaian|lemari baju|wardrobe|almari|lermari pakaian/i.test(clean)) {
     return { category: 'furniture', subcategory: 'Lemari pakaian' };
   }
-  if (/lemari pajang|lemari hias|lemari kristal/i.test(clean)) {
+  if (/lemari pajang|lemari hias|lemari kristal|pajangan/i.test(clean)) {
     return { category: 'furniture', subcategory: 'Lemari pajang' };
   }
-  if (/rak piring|lemari piring|wastafel|westafel/i.test(clean)) {
+  if (/rak piring|lemari piring|wastafel|westafel|wastapel|rk piring/i.test(clean)) {
     return { category: 'furniture', subcategory: 'Lemari rak piring' };
   }
   if (/lemari dapur/i.test(clean)) {
     return { category: 'furniture', subcategory: 'Lemari Dapur' };
   }
-  if (/lemari sepatu|rak sepatu/i.test(clean)) {
+  if (/lemari sepatu|rak sepatu|rak spatu|lemari spatu/i.test(clean)) {
     return { category: 'furniture', subcategory: 'Lemari Sepatu' };
   }
   if (/rak kaca|tupperware|taperwer/i.test(clean)) {
     return { category: 'furniture', subcategory: 'Lemari rak kaca' };
   }
-  if (/lemari/i.test(clean)) {
+  if (/lemari|lermari|lemri|almari/i.test(clean)) {
     // Generic lemari
     return { category: 'furniture', subcategory: 'lemari' };
   }
-  if (/meja kompor|kompor tanam|kompor gas/i.test(clean)) {
+  if (/meja kompor|kompor tanam|kompor gas|meja kmpor/i.test(clean)) {
     return { category: 'furniture', subcategory: 'Meja kompor' };
   }
-  if (/meja prasmanan|prasmanan|meja katering/i.test(clean)) {
+  if (/meja prasmanan|prasmanan|meja katering|prasamanan/i.test(clean)) {
     return { category: 'furniture', subcategory: 'Meja prasmanan' };
   }
-  if (/kitchen set|kichen set|dapur set/i.test(clean)) {
+  if (/kitchen set|kichen set|kicen set|kicthen set|dapur set/i.test(clean)) {
     return { category: 'furniture', subcategory: 'Kitchen set' };
   }
-  if (/bopet|buffet|bufet|meja tv|backdrop tv/i.test(clean)) {
+  if (/bopet|buffet|bufet|bupet|bofed|meja tv|backdrop tv/i.test(clean)) {
     return { category: 'furniture', subcategory: 'Meja tv' };
   }
-  if (/etalase/i.test(clean)) {
+  if (/etalase|etalse|etlease|etlasse/i.test(clean)) {
     return { category: 'furniture', subcategory: 'Etalase' };
   }
   if (/meja rias/i.test(clean)) {
@@ -291,7 +291,12 @@ export function classifyUserIntent(
     return 'custom_furniture';
   }
 
-  // 3. Product comparison / differences between models
+  // 3. Material comparison / education (check before product comparison)
+  if (/(?:perbedaan|bedanya|beda)\s+(?:antara\s+)?(?:bahan\s+)?(?:acp|kaca|aluminium|kayu)|keunggulan\s+(?:bahan\s+)?(?:acp|aluminium|kaca)|kenapa\s+(?:pilih\s+)?aluminium|bahan\s+(?:acp|aluminium|kaca)\s+itu/i.test(clean)) {
+    return 'material_comparison';
+  }
+
+  // 4. Product comparison / differences between models
   if (/perbedaan|bedanya|beda antara|beda dari|bagus mana|lebih bagus mana|bandingkan|dibanding|kelebihan.*kekurangan|lebih awet mana/i.test(clean)) {
     return 'product_comparison';
   }
@@ -308,7 +313,7 @@ export function classifyUserIntent(
   }
 
   // 5. Pure Showroom / Location Intent: must NOT contain product inquiry words
-  const hasShowroomWords = /showroom|lokasi toko|alamat toko|alamat agm|toko di mana|dimana toko|alamat fisik/i.test(clean);
+  const hasShowroomWords = /showroom|lokasi toko|alamat toko|alamat agm|alamatnya|toko di mana|dimana toko|alamat fisik/i.test(clean);
   const hasProductWords = /rekomendasi|lemari|meja|rak|kitchen|harga|stok|beli|pesan|juta|budget|acp|kaca/i.test(clean);
   if (hasShowroomWords && !hasProductWords) {
     return 'showroom_info';
@@ -324,12 +329,7 @@ export function classifyUserIntent(
     return 'shipping_policy';
   }
 
-  // 8. Material comparison / education
-  if (/perbedaan\s+(?:acp|kaca|aluminium|kayu)|bedanya\s+(?:acp|kaca|aluminium)|keunggulan\s+(?:acp|aluminium)|kenapa\s+aluminium|bahan\s+(?:acp|aluminium|kaca)\s+itu/i.test(clean)) {
-    return 'material_comparison';
-  }
-
-  // 9. Greeting
+  // 8. Greeting
   if (/^(halo|hai|hi|assalamu['a]?laikum|pagi|siang|sore|malam)$/i.test(clean) ||
       /^(halo|hai|hi)\s+admin\b/i.test(clean)) {
     return 'greeting';

@@ -9,7 +9,7 @@ import {
   filterAndRankCatalogProducts,
   generateGroundedResponse,
   isOutOfScopeProduct
-} from '../api/ai/intelligence.ts';
+} from '../src/server/_lib/intelligence.ts';
 
 // Read .env for live Supabase credentials
 const envContent = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : '';
@@ -163,7 +163,7 @@ const answer7 = generateGroundedResponse(intent7, res7, {}, undefined);
 console.log(`Intent: ${intent7}`);
 console.log(`Response snippet:\n${answer7.slice(0, 320)}...\n`);
 assert.equal(intent7, 'showroom_info');
-assert(answer7.includes('Kota Padang, Sumatera Barat'));
+assert(answer7.includes('Ketapang, Kalimantan Barat') || answer7.includes('Rahadi Ismail'));
 assert(answer7.includes('0896-9412-7723'));
 assert(!answer7.includes('```json_product_recommendations'), 'Showroom inquiry must NOT include product cards');
 

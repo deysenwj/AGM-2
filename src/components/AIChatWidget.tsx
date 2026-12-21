@@ -66,7 +66,7 @@ const parseProductRecommendations = (rawText: string): AIProductRecommendation[]
     if (!Array.isArray(parsed)) return [];
 
     return parsed
-      .filter((item: any) => item && typeof item.name === 'string' && item.name.trim() && item.image_url)
+      .filter((item: any) => item && typeof item.name === 'string' && item.name.trim())
       .slice(0, 3)
       .map((item: any) => ({
         id: typeof item.id === 'string' ? item.id : undefined,
@@ -77,7 +77,7 @@ const parseProductRecommendations = (rawText: string): AIProductRecommendation[]
         final_price: (typeof item.final_price === 'object' && item.final_price !== null) ? Number((item.final_price as any).finalPrice) || undefined : Number(item.final_price) || undefined,
         stock: Number(item.stock) || 0,
         unit: item.unit ? String(item.unit) : undefined,
-        image_url: String(item.image_url).trim(),
+        image_url: typeof item.image_url === 'string' && item.image_url.trim() ? item.image_url.trim() : undefined,
       }));
   } catch (err) {
     console.warn('Failed parsing json_product_recommendations block from AI:', err);
@@ -288,12 +288,29 @@ const AIChatWidget: React.FC = () => {
     const targetAccessToken = currentJobAccessToken;
     let isSubscribed = true;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let pollingDelay = 1500;
+    const pollingStartedAt = Date.now();
+    const maxPollingMs = 180000;
 
     const abortController = new AbortController();
     pollAbortControllerRef.current = abortController;
     console.log(`[AI POLLING] started securely for job ${targetJobId}`);
 
     const checkJob = async () => {
+      if (!isSubscribed) return;
+      const elapsed = Date.now() - pollingStartedAt;
+      if (elapsed >= maxPollingMs) {
+        handleJobCompleted('failed', undefined, 'Waktu tunggu respons AGM Assistant habis. Silakan coba lagi.', 'Polling');
+        abortController.abort();
+        return;
+      }
+
+      if (elapsed > 10000) {
+        setLoadingStatusText('Menyiapkan rekomendasi produk...');
+      } else if (elapsed > 3500) {
+        setLoadingStatusText('Mengecek ketersediaan katalog AGM...');
+      }
+
       try {
         const response = await fetch('/api/ai/job-status', {
           method: 'POST',
@@ -344,6 +361,7 @@ const AIChatWidget: React.FC = () => {
           );
           return;
         }
+        pollingDelay = Math.min(Math.round(pollingDelay * 1.35), 4000);
       } catch (err) {
         if (isSubscribed) {
           console.error(`[AI POLLING] error for job ${targetJobId}:`, err);
@@ -351,7 +369,7 @@ const AIChatWidget: React.FC = () => {
       }
 
       if (isSubscribed) {
-        timeoutId = setTimeout(checkJob, 1500);
+        timeoutId = setTimeout(checkJob, pollingDelay);
       }
     };
 
@@ -360,6 +378,10 @@ const AIChatWidget: React.FC = () => {
     return () => {
       isSubscribed = false;
       if (timeoutId !== undefined) clearTimeout(timeoutId);
+      abortController.abort();
+      if (pollAbortControllerRef.current === abortController) {
+        pollAbortControllerRef.current = null;
+      }
       console.log(`[AI POLLING] stopped/cleanup for job ${targetJobId}`);
     };
   }, [isOpen, isLoading, currentJobId, currentJobAccessToken]);

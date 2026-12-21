@@ -18,8 +18,8 @@ export type AdminAuthResult = AuthResult & {
 };
 
 const ADMIN_UUIDS = new Set([
-  'c2f86d88-40d4-446d-a496-a8d4577f6427', // Ardian
-  '25382933-7132-46b4-84ec-c7fe45138a87', // Widya
+  'e7831eb4-5f73-4382-8c7a-89a77caf7e92', // Ardian
+  '801367a2-3c0c-422c-8699-70061e615a34', // Widya
 ]);
 
 /**

@@ -13,7 +13,7 @@ import {
   filterAndRankCatalogProducts,
   generateGroundedResponse,
   isOutOfScopeProduct
-} from '../api/ai/intelligence.ts';
+} from '../src/server/_lib/intelligence.ts';
 
 console.log('--- Starting AGM Assistant Intelligence Unit Tests ---');
 
@@ -207,7 +207,7 @@ console.log('Test 10: Showroom location inquiry');
 const intent10 = classifyUserIntent('Lokasi showroom AGM dimana?');
 assert.equal(intent10, 'showroom_info');
 const text10 = generateGroundedResponse('showroom_info', { matchedProducts: [] }, {});
-assert(text10.includes('Kota Padang, Sumatera Barat'));
+assert(text10.includes('Ketapang, Kalimantan Barat') || text10.includes('Rahadi Ismail'));
 assert(!text10.includes('```json_product_recommendations'));
 console.log('✓ Scenario 10 passed');
 

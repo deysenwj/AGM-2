@@ -1414,10 +1414,10 @@ export default function App() {
       if (!user) return null;
       const email = user.email?.toLowerCase();
       const id = user.id?.toLowerCase();
-      if (email === 'deysen10@gmail.com' || id === 'c2f86d88-40d4-446d-a496-a8d4577f6427') {
+      if (email === 'deysen10@gmail.com' || id === 'e7831eb4-5f73-4382-8c7a-89a77caf7e92') {
         return { name: 'Ardian', email: 'deysen10@gmail.com' };
       }
-      if (email === 'deysen95@gmail.com' || id === '25382933-7132-46b4-84ec-c7fe45138a87') {
+      if (email === 'deysen95@gmail.com' || id === '801367a2-3c0c-422c-8699-70061e615a34') {
         return { name: 'Widya', email: 'deysen95@gmail.com' };
       }
       return null;

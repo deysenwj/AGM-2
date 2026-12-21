@@ -15,9 +15,23 @@ import {
 import { verifyAuth } from '../../_lib/auth.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-const supabaseKey = (process.env.SUPABASE_WORKER_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '') as string;
+const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_WORKER_KEY || '') as string;
 
+const workerTarget = process.env.VERCEL ? 'vps' : 'local';
 const supabase = createClient(supabaseUrl, supabaseKey);
+
+function logSupabaseFailure(requestId: string, operation: string, error: unknown): void {
+    const candidate = error && typeof error === 'object' ? error as Record<string, unknown> : {};
+    console.error(JSON.stringify({
+        requestId,
+        operation,
+        code: typeof candidate.code === 'string' ? candidate.code : undefined,
+        message: typeof candidate.message === 'string' ? candidate.message : undefined,
+        details: typeof candidate.details === 'string' ? candidate.details : undefined,
+        hint: typeof candidate.hint === 'string' ? candidate.hint : undefined,
+        status: typeof candidate.status === 'number' ? candidate.status : undefined
+    }));
+}
 
 const generateUuid = () => {
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
@@ -403,7 +417,7 @@ async function fetchCatalogContext(
       }
     }
 
-    const catalogPrompt = `[RINGKASAN SELURUH SUBKATEGORI KATALOG TOKO AGM PADANG]\n${taxonomySummary}\n[/RINGKASAN SELURUH SUBKATEGORI]
+    const catalogPrompt = `[RINGKASAN SELURUH SUBKATEGORI KATALOG TOKO AGM KETAPANG]\n${taxonomySummary}\n[/RINGKASAN SELURUH SUBKATEGORI]
 
 [PRODUK KATALOG TERPILIH - DATA REAL-TIME SUPABASE]
 ${JSON.stringify(compactProducts, null, 2)}
@@ -442,6 +456,8 @@ ${integrityRule}
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+    const requestId = typeof req.query?.request_id === 'string' ? req.query.request_id : 'unknown';
+    console.info(`[AGM TRACE] ${new Date().toISOString()} stage=chat-entry id=${requestId} method=${req.method} path=/api/ai/chat`);
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -459,6 +475,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const userId = auth.isAuthenticated ? auth.userId : null;
 
     if (!message || typeof message !== 'string') {
+        console.info(`[AGM TRACE] ${new Date().toISOString()} stage=chat-exit id=${requestId} status=400`);
         return res.status(400).json({ success: false, message: 'Missing or invalid message in request body.' });
     }
 
@@ -498,12 +515,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             message: messagePayload,
             status: 'pending',
             created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
+            updated_at: new Date().toISOString(),
+            worker_target: workerTarget
         }).select();
 
         if (error) {
-            console.error('Error inserting AI job:', error);
-            return res.status(500).json({ success: false, message: 'Failed to create AI job.', error: error.message });
+            logSupabaseFailure(requestId, 'ai_jobs.insert', error);
+            return res.status(500).json({ success: false, message: 'Failed to create AI job.' });
         }
 
         if (!data || data.length === 0) {
@@ -650,7 +668,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
 
     } catch (error: any) {
-        console.error('Unhandled error in /api/ai/chat:', error);
-        return res.status(500).json({ success: false, message: 'Internal server error.', error: error.message });
+        console.error(JSON.stringify({ requestId, operation: 'ai_jobs.handler', category: 'unhandled_exception' }));
+        return res.status(500).json({ success: false, message: 'Internal server error.' });
     }
 }
