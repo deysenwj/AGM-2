@@ -7,6 +7,7 @@ import re
 import urllib.request
 import urllib.error
 import csv
+from decimal import Decimal, InvalidOperation
 import pypdf
 import docx
 import openpyxl
@@ -271,6 +272,29 @@ def product_matches_constraints(item, prompt: str) -> bool:
     return True
 
 
+def catalog_int_value(value, default=0) -> int:
+    """Convert Supabase numeric values safely without crashing the worker."""
+    try:
+        return int(Decimal(str(value if value is not None else default)))
+    except (InvalidOperation, ValueError, TypeError, OverflowError):
+        return default
+
+
+def is_catalog_recommendation_intent(prompt: str) -> bool:
+    """Only activate deterministic recommendations for explicit requests."""
+    lower = (prompt or "").lower()
+    patterns = (
+        r"\brekomend\w*\b",
+        r"\bsarankan\b",
+        r"\bpilihkan\b",
+        r"\bcarikan\b",
+        r"\bcari(?:kan)?\s+(?:saya\s+)?(?:produk|lemari|meja|rak|etalase|kitchen)\b",
+        r"\bpilihan\s+produk\b",
+        r"\bproduk\s+yang\s+cocok\b",
+        r"\bproduk\s+sesuai\s+kebutuhan\b",
+    )
+    return any(re.search(pattern, lower) for pattern in patterns)
+
 def normalize_hermes_product_block(text: str, products) -> str:
     """Build frontend-compatible recommendations from real catalog rows."""
     records = []
@@ -278,8 +302,8 @@ def normalize_hermes_product_block(text: str, products) -> str:
         image_url = item.get("image_url") or ((item.get("images") or [""])[0] if isinstance(item.get("images"), list) else "")
         if not image_url:
             continue
-        price = int(item.get("price") or 0)
-        discount = int(item.get("discount") or 0)
+        price = catalog_int_value(item.get("price"))
+        discount = catalog_int_value(item.get("discount"))
         records.append({
             "id": item.get("id"), "name": item.get("name"),
             "subcategory": item.get("subcategory") or item.get("category"),
@@ -292,11 +316,43 @@ def normalize_hermes_product_block(text: str, products) -> str:
     return clean if not records else clean + "\n\n```json_product_recommendations\n" + json.dumps(records[:3], ensure_ascii=False) + "\n```"
 
 
+def catalog_recommendation_response(products) -> str:
+    """Build recommendation prose and cards from the same in-stock catalog rows."""
+    eligible = []
+    for item in products or []:
+        try:
+            stock = catalog_int_value(item.get("stock"))
+        except (TypeError, ValueError):
+            stock = 0
+        image_url = item.get("image_url") or (
+            (item.get("images") or [""])[0]
+            if isinstance(item.get("images"), list) else ""
+        )
+        if stock <= 0 or not image_url:
+            continue
+        eligible.append(item)
+
+    eligible = eligible[:3]
+    if not eligible:
+        return (
+            "Belum ditemukan produk dengan stok tersedia dan gambar katalog yang sesuai. "
+            "Silakan hubungi CS AGM untuk konfirmasi pilihan produk."
+        )
+
+    lines = ["Berikut pilihan produk AGM yang tercatat tersedia di katalog:"]
+    for item in eligible:
+        price = max(0, catalog_int_value(item.get("price")) - catalog_int_value(item.get("discount")))
+        formatted_price = f"{price:,.0f}".replace(",", ".")
+        lines.append(
+            f"- **{item.get('name', 'Produk')}**: Rp {formatted_price}; "
+            f"stok {catalog_int_value(item.get("stock"))} {item.get('unit', 'Pcs')}."
+        )
+    lines.append("Silakan hubungi CS AGM untuk konfirmasi stok dan detail terbaru.")
+    return normalize_hermes_product_block("\n".join(lines), eligible)
+
+
 def catalog_fallback_response(products) -> str:
-    return normalize_hermes_product_block(
-        "Berikut rekomendasi produk yang ditemukan dari katalog AGM. Silakan hubungi CS untuk konfirmasi detail.",
-        products,
-    )
+    return catalog_recommendation_response(products)
 
 
 def catalog_fact_response(prompt: str, items):
@@ -309,8 +365,8 @@ def catalog_fact_response(prompt: str, items):
     lines = []
     for item in items[:3]:
         name = item.get("name", "Produk")
-        price = int(item.get("price") or 0)
-        discount = int(item.get("discount") or 0)
+        price = catalog_int_value(item.get("price"))
+        discount = catalog_int_value(item.get("discount"))
         final_price = max(0, price - discount)
         formatted_price = f"{final_price:,.0f}".replace(",", ".")
         if "harga" in lower:
@@ -729,22 +785,12 @@ def process_ai_job(job):
                 else:
                     ai_response_text = "Belum ditemukan produk katalog yang sesuai dengan spesifikasi Anda. Silakan hubungi CS AGM untuk pilihan custom."
 
-        # Hermes decides wording; product cards remain deterministic Supabase data.
-        if matched_catalog_items and any(k in prompt_lower for k in ('produk', 'lemari', 'meja', 'rak', 'kitchen', 'etalase', 'rekomendasi', 'model')):
-            grounded_recommendations = []
-            for it, _score in matched_catalog_items:
-                price = int(it.get("price") or 0)
-                discount = int(it.get("discount") or 0)
-                images = it.get("images")
-                grounded_recommendations.append({
-                    "id": it.get("id"), "name": it.get("name"),
-                    "subcategory": it.get("subcategory") or it.get("category"),
-                    "price": price, "discount": discount,
-                    "final_price": max(0, price - discount),
-                    "stock": it.get("stock", 0), "unit": it.get("unit", "Pcs"),
-                    "image_url": it.get("image_url") or (images[0] if isinstance(images, list) and images else ""),
-                })
-            ai_response_text = normalize_hermes_product_block(ai_response_text, [it for it, _score in matched_catalog_items])
+        # Recommendation prose and cards must come from the same eligible catalog rows.
+        recommendation_intent = is_catalog_recommendation_intent(user_prompt)
+        if not factual_response and matched_catalog_items and recommendation_intent:
+            ai_response_text = catalog_recommendation_response(
+                [it for it, _score in matched_catalog_items]
+            )
 
         # Check if job was cancelled during LLM inference
         status_check = supabase.from_("ai_jobs").select("status, error").eq("id", job_id).maybe_single().execute()
