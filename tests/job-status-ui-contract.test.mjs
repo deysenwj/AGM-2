@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const ui = await readFile('src/components/AIChatWidget.tsx','utf8');
+const api = await readFile('src/server/handlers/ai/job-status.ts','utf8');
+assert.match(ui, /access_token: targetAccessToken/);
+assert.match(ui, /data\.status === 'completed'/);
+assert.match(ui, /handleJobCompleted\(\s*data\.status,\s*data\.response/);
+assert.match(ui, /sender: 'ai'/);
+assert.match(api, /select\('status, response, error, created_at, access_token_hash'\)/);
+assert.match(api, /response: isCancelled \? null : job\.response/);
+console.log('completed job retrieval contract: PASS');

@@ -90,7 +90,7 @@ const parseDesignStateFromAiText = (rawText: string): { cleanText: string; desig
   const withoutProducts = rawText.replace(PRODUCT_BLOCK_REGEX, '');
   const jsonBlockRegex = /```json_design_state\s*([\s\S]*?)\s*```/;
   const match = withoutProducts.match(jsonBlockRegex);
-  
+
   if (!match) {
     return {
       cleanText: sanitizeAiText(withoutProducts),
@@ -100,31 +100,51 @@ const parseDesignStateFromAiText = (rawText: string): { cleanText: string; desig
 
   try {
     const parsedObj = JSON.parse(match[1]);
-    const cleanText = sanitizeAiText(withoutProducts.replace(jsonBlockRegex, ''));
-    
+
+    if (!parsedObj || typeof parsedObj !== 'object' || Array.isArray(parsedObj)) {
+      throw new Error('json_design_state must contain an object');
+    }
+    const parsedDimensions =
+      parsedObj.dimensions && typeof parsedObj.dimensions === 'object' && !Array.isArray(parsedObj.dimensions)
+        ? parsedObj.dimensions
+        : {};
+    const normalizeDimension = (value: unknown): number | undefined => {
+      if (value === null || value === undefined || value === '') return undefined;
+      const number = Number(value);
+      return Number.isFinite(number) && number >= 0 ? number : undefined;
+    };
+const cleanText = sanitizeAiText(withoutProducts.replace(jsonBlockRegex, ''));
+
     return {
       cleanText: cleanText || 'Berikut adalah draf spesifikasi furniture sesuai kebutuhan Anda:',
       productRecommendations: productRecommendations.length ? productRecommendations : undefined,
       designState: {
-        version: parsedObj.version || 1,
+        version: Number.isFinite(Number(parsedObj.version)) && Number(parsedObj.version) > 0
+        ? Math.floor(Number(parsedObj.version))
+        : 1,
         category: parsedObj.category || 'furniture',
         subcategory: parsedObj.subcategory,
         style: parsedObj.style,
+        shape: parsedObj.shape,
         dimensions: {
-          width: parsedObj.dimensions?.width ?? parsedObj.width,
-          depth: parsedObj.dimensions?.depth ?? parsedObj.depth,
-          height: parsedObj.dimensions?.height ?? parsedObj.height,
-          unit: parsedObj.dimensions?.unit || 'cm'
-        },
+        length: normalizeDimension(parsedDimensions.length ?? parsedObj.width),
+        width: normalizeDimension(parsedDimensions.width ?? parsedObj.depth),
+        depth: normalizeDimension(parsedDimensions.depth),
+        height: normalizeDimension(parsedDimensions.height ?? parsedObj.height),
+        unit: parsedDimensions.unit === 'mm' ? 'mm' : 'cm'
+      },
         material: parsedObj.material,
         color: parsedObj.color,
         finish: parsedObj.finish,
         capacity: parsedObj.capacity,
         leg: parsedObj.leg,
         sections: parsedObj.sections,
+        requirements: Array.isArray(parsedObj.requirements) ? parsedObj.requirements : undefined,
         notes: parsedObj.notes,
         status: parsedObj.status || 'draft',
-        visualization: parsedObj.visualization || { status: 'none' }
+        visualization: parsedObj.visualization && typeof parsedObj.visualization === 'object' && !Array.isArray(parsedObj.visualization)
+        ? parsedObj.visualization
+        : { status: 'not_configured' }
       }
     };
   } catch (err) {
@@ -171,7 +191,7 @@ const AIChatWidget: React.FC = () => {
 
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState<string>('');
-  
+
   const chatWindowRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pollAbortControllerRef = useRef<AbortController | null>(null);
@@ -206,17 +226,17 @@ const AIChatWidget: React.FC = () => {
 
     if (status === 'completed' && responseText) {
       const { cleanText, designState, productRecommendations } = parseDesignStateFromAiText(responseText);
-      
+
       if (designState) {
         setActiveDesignState(designState);
       }
 
-      setHistory(prev => prev.map(msg => 
-        msg.text === 'AGM Assistant sedang memproses...' 
-          ? { 
+      setHistory(prev => prev.map(msg =>
+        msg.text === 'AGM Assistant sedang memproses...'
+          ? {
               id: msg.id || generateUuid(),
-              sender: 'ai', 
-              text: cleanText, 
+              sender: 'ai',
+              text: cleanText,
               timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               designState: designState,
               productRecommendations
@@ -231,8 +251,8 @@ const AIChatWidget: React.FC = () => {
       ));
     } else if (status === 'failed' && errorText) {
       const errorMessageText = `Terjadi kesalahan: ${errorText}`;
-      setHistory(prev => prev.map(msg => 
-        msg.text === 'AGM Assistant sedang memproses...' 
+      setHistory(prev => prev.map(msg =>
+        msg.text === 'AGM Assistant sedang memproses...'
           ? { id: msg.id || generateUuid(), sender: 'ai', text: errorMessageText, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
           : msg
       ));
@@ -659,9 +679,9 @@ const AIChatWidget: React.FC = () => {
           'Content-Type': 'application/json',
           ...(accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}),
         },
-        body: JSON.stringify({ 
-          message: trimmed, 
-          conversationId: conversationIdRef.current, 
+        body: JSON.stringify({
+          message: trimmed,
+          conversationId: conversationIdRef.current,
           userId: userId,
           attachment: editedUserMsg.attachment,
           currentDesignState: activeDesignState,
@@ -707,8 +727,8 @@ const AIChatWidget: React.FC = () => {
         return;
       }
       const errorMessageText = `Error: ${error.message}`;
-      setHistory(prev => prev.map(msg => 
-        msg.text === 'AGM Assistant sedang memproses...' 
+      setHistory(prev => prev.map(msg =>
+        msg.text === 'AGM Assistant sedang memproses...'
           ? { id: msg.id || generateUuid(), sender: 'ai', text: errorMessageText, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
           : msg
       ));
@@ -735,11 +755,11 @@ const AIChatWidget: React.FC = () => {
 
     const userMessageText = queryText || (selectedFile ? `Tolong analisis file ${selectedFile.name}` : '');
     const activeFile = selectedFile;
-    
-    const userMessage: Message = { 
+
+    const userMessage: Message = {
       id: generateUuid(),
-      sender: 'user', 
-      text: userMessageText, 
+      sender: 'user',
+      text: userMessageText,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       attachment: activeFile ? {
         filename: activeFile.name,
@@ -759,7 +779,7 @@ const AIChatWidget: React.FC = () => {
     if (!textToSend) setMessage('');
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
-    
+
     setIsLoading(true);
     setLoadingStatusText('Menyiapkan rekomendasi...');
 
@@ -792,7 +812,7 @@ const AIChatWidget: React.FC = () => {
           if (!capabilityResponse.ok) throw new Error('Otorisasi upload tidak valid.');
         }
         const base64Data = await convertFileToBase64(activeFile);
-        
+
         const uploadResponse = await fetch('/api/ai/upload', {
           method: 'POST',
           headers: {
@@ -874,8 +894,8 @@ const AIChatWidget: React.FC = () => {
 
     } catch (error: any) {
       const errorMessageText = `Error: ${error.message}`;
-      setHistory(prev => prev.map(msg => 
-        msg.text === 'AGM Assistant sedang memproses...' 
+      setHistory(prev => prev.map(msg =>
+        msg.text === 'AGM Assistant sedang memproses...'
           ? { id: msg.id || generateUuid(), sender: 'ai', text: errorMessageText, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
           : msg
       ));
@@ -1024,7 +1044,7 @@ const AIChatWidget: React.FC = () => {
 
       {/* Dynamic Shell: Full-Screen Native Sheet on Mobile, Bounded Card on Desktop */}
       {isOpen && (
-        <div 
+        <div
           style={viewportHeight && typeof window !== 'undefined' && window.innerWidth < 640 ? ({ height: `${viewportHeight}px` } as React.CSSProperties) : undefined}
           className="fixed inset-0 sm:inset-auto sm:bottom-4 sm:right-4 z-[99999] w-full sm:w-[min(380px,calc(100vw-2rem))] md:w-[min(440px,calc(100vw-3rem))] lg:w-[460px] sm:max-w-[calc(100vw-2rem)] h-full sm:h-[min(480px,calc(100vh-2rem))] md:h-[min(560px,calc(100vh-3rem))] lg:h-[620px] sm:max-h-[calc(100vh-2rem)] bg-white rounded-none sm:rounded-xl shadow-2xl border-0 sm:border sm:border-slate-200 flex flex-col overflow-hidden animate-fade-in font-sans"
         >
@@ -1038,8 +1058,8 @@ const AIChatWidget: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-1">
-              <button 
-                onClick={clearConversation} 
+              <button
+                onClick={clearConversation}
                 className="p-1.5 text-slate-400 hover:text-slate-700 rounded-md transition-colors cursor-pointer"
                 title="Hapus percakapan"
                 aria-label="Hapus percakapan"
@@ -1048,8 +1068,8 @@ const AIChatWidget: React.FC = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                 </svg>
               </button>
-              <button 
-                onClick={() => setIsOpen(false)} 
+              <button
+                onClick={() => setIsOpen(false)}
                 className="p-1.5 text-slate-400 hover:text-slate-900 rounded-md transition-colors cursor-pointer"
                 title="Tutup AGM Assistant"
                 aria-label="Tutup AGM Assistant"

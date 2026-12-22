@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 # Load only an explicitly requested env file; container deployments inject env directly.
 _worker_env_file = os.environ.get("AGM_WORKER_ENV_FILE")
 if _worker_env_file:
-    load_dotenv(dotenv_path=_worker_env_file, override=False)
+    load_dotenv(dotenv_path=_worker_env_file, override=True)
 
 SUPABASE_URL: str = os.environ.get("SUPABASE_URL")
 SUPABASE_WORKER_KEY: str = os.environ.get("SUPABASE_WORKER_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
@@ -91,6 +91,16 @@ BISA dilakukan:
 - Merangkum kebutuhan pelanggan dalam format terstruktur.
 - Menjelaskan proses konsultasi custom di AGM (ukuran per cm, pilihan material, warna ACP, bentuk L/U).
 - Membantu mengarahkan pelanggan untuk menyampaikan spesifikasi lengkap ke AGM.
+
+KONTRAK OUTPUT STATE DESAIN CUSTOM:
+- Saat pelanggan membuat atau mengubah draf custom furniture dan informasi desain tersedia, sertakan satu blok json_design_state di akhir jawaban.
+- Isi blok dengan JSON valid dan hanya informasi yang benar-benar diketahui.
+- Gunakan dimensions.length, dimensions.width, dimensions.depth, dimensions.height, dan dimensions.unit untuk dimensi kanonis.
+- Jangan menukar arti panjang, lebar, kedalaman, dan tinggi.
+- Pertahankan informasi state sebelumnya yang masih relevan, termasuk shape, requirements, material, color, finish, dan visualization.
+- Jangan mengarang ukuran atau spesifikasi.
+- Jika hanya mengajukan pertanyaan klarifikasi tanpa perubahan state, jangan membuat blok state.
+- Jangan membuat blok state untuk pertanyaan katalog atau layanan biasa.
 
 TIDAK BOLEH dilakukan:
 - Menetapkan harga final secara sepihak (harga custom memerlukan perhitungan bengkel).
@@ -345,7 +355,7 @@ def catalog_recommendation_response(products) -> str:
         formatted_price = f"{price:,.0f}".replace(",", ".")
         lines.append(
             f"- **{item.get('name', 'Produk')}**: Rp {formatted_price}; "
-            f"stok {catalog_int_value(item.get("stock"))} {item.get('unit', 'Pcs')}."
+            f"stok {catalog_int_value(item.get('stock'))} {item.get('unit', 'Pcs')}."
         )
     lines.append("Silakan hubungi CS AGM untuk konfirmasi stok dan detail terbaru.")
     return normalize_hermes_product_block("\n".join(lines), eligible)
@@ -803,6 +813,7 @@ def process_ai_job(job):
 
         # Parse & Validate Output Design State
         updated_design_state = incoming_design_state
+        design_state_updated = False
         try:
             if "```json_design_state" in ai_response_text:
                 parts = ai_response_text.split("```json_design_state")
@@ -810,6 +821,16 @@ def process_ai_job(job):
                     json_str = parts[1].split("```")[0].strip()
                     parsed = json.loads(json_str)
                     if isinstance(parsed, dict) and parsed.get('category'):
+                        # Preserve previous design fields unless explicitly updated.
+                        previous = incoming_design_state if isinstance(incoming_design_state, dict) else {}
+                        previous_dims = previous.get('dimensions')
+                        parsed_dims = parsed.get('dimensions')
+                        parsed = {**previous, **parsed}
+                        parsed['dimensions'] = {
+                            **(previous_dims if isinstance(previous_dims, dict) else {}),
+                            **(parsed_dims if isinstance(parsed_dims, dict) else {})
+                        }
+
                         # --- CANONICAL STATE NORMALIZATION ---
                         # 1. Category Normalization
                         raw_cat = str(parsed.get('category', '')).lower()
@@ -847,11 +868,11 @@ def process_ai_job(job):
                         legacy_depth = parsed.get('depth')
                         legacy_height = parsed.get('height')
 
-                        if legacy_width and not dims.get('length'):
+                        if legacy_width is not None and dims.get('length') is None:
                             dims['length'] = int(legacy_width) if str(legacy_width).isdigit() else legacy_width
-                        if legacy_depth and not dims.get('width'):
+                        if legacy_depth is not None and dims.get('width') is None:
                             dims['width'] = int(legacy_depth) if str(legacy_depth).isdigit() else legacy_depth
-                        if legacy_height and not dims.get('height'):
+                        if legacy_height is not None and dims.get('height') is None:
                             dims['height'] = int(legacy_height) if str(legacy_height).isdigit() else legacy_height
 
                         if 'unit' not in dims:
@@ -866,19 +887,26 @@ def process_ai_job(job):
 
                         # Versioning & Visualization State Lifecycle Guarantee
                         if incoming_design_state and isinstance(incoming_design_state, dict):
-                            prev_ver = incoming_design_state.get('version', 1)
+                            raw_prev_ver = incoming_design_state.get('version', 1)
+                            try:
+                                prev_ver = max(1, int(raw_prev_ver))
+                            except (TypeError, ValueError, OverflowError):
+                                prev_ver = 1
                             parsed['version'] = prev_ver + 1
 
                             # Inherit or set stale visualization status if state changed
-                            prev_vis = incoming_design_state.get('visualization', {})
-                            new_vis = parsed.get('visualization', {})
+                            raw_prev_vis = incoming_design_state.get('visualization')
+                            prev_vis = raw_prev_vis if isinstance(raw_prev_vis, dict) else {}
+                            raw_new_vis = parsed.get('visualization')
+                            new_vis = dict(raw_new_vis) if isinstance(raw_new_vis, dict) else {}
 
                             if prev_vis.get('status') == 'ready':
                                 new_vis['status'] = 'stale'
                                 new_vis['imageUrl'] = prev_vis.get('imageUrl') # Retain as previous reference
                                 new_vis['designVersion'] = prev_vis.get('designVersion', prev_ver)
                                 # Preserve history
-                                hist = prev_vis.get('visualizationHistory', [])
+                                raw_history = prev_vis.get('visualizationHistory')
+                                hist = [h for h in raw_history if isinstance(h, dict)] if isinstance(raw_history, list) else []
                                 if prev_vis.get('imageUrl') and not any(h.get('imageUrl') == prev_vis.get('imageUrl') for h in hist):
                                     hist.append({
                                         'designVersion': prev_vis.get('designVersion', prev_ver),
@@ -889,19 +917,48 @@ def process_ai_job(job):
                             elif not new_vis.get('status'):
                                 new_vis['status'] = 'not_configured'
                                 new_vis['designVersion'] = parsed['version']
-                                new_vis['visualizationHistory'] = prev_vis.get('visualizationHistory', [])
+                                raw_history = prev_vis.get('visualizationHistory')
+                                new_vis['visualizationHistory'] = (
+                                    [h for h in raw_history if isinstance(h, dict)]
+                                    if isinstance(raw_history, list) else []
+                                )
                             parsed['visualization'] = new_vis
-                        elif not parsed.get('version'):
-                            parsed['version'] = 1
-                            if not parsed.get('visualization'):
+                        else:
+                            try:
+                                parsed['version'] = max(1, int(parsed.get('version', 1)))
+                            except (TypeError, ValueError, OverflowError):
+                                parsed['version'] = 1
+                            raw_vis = parsed.get('visualization')
+                            if not isinstance(raw_vis, dict):
                                 parsed['visualization'] = {
-                                        'status': 'not_configured',
-                                        'designVersion': 1
+                                    'status': 'not_configured',
+                                    'designVersion': parsed['version']
                                 }
+                            elif not raw_vis.get('status'):
+                                raw_vis['status'] = 'not_configured'
+                                raw_vis.setdefault('designVersion', parsed['version'])
 
                         updated_design_state = parsed
+                        design_state_updated = True
         except Exception as parse_state_err:
             print(f"[{time.strftime('%H:%M:%S')}] Warning: Failed parsing updated design_state: {parse_state_err}. Retaining previous state.")
+
+        # Write the validated canonical state back into the response block.
+        if design_state_updated and isinstance(updated_design_state, dict):
+            canonical_json = json.dumps(
+                updated_design_state,
+                ensure_ascii=False,
+                indent=2
+            )
+            canonical_block = f"```json_design_state\n{canonical_json}\n```"
+            ai_response_text, replaced = re.subn(
+                r"```json_design_state\s*([\s\S]*?)\s*```",
+                lambda _match: canonical_block,
+                ai_response_text,
+                count=1
+            )
+            if replaced != 1:
+                print(f"[{time.strftime('%H:%M:%S')}] Warning: Could not replace normalized design_state response block.")
 
         update_payload = {
             "status": "completed",

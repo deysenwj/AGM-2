@@ -78,12 +78,14 @@ export const DesignSummaryCard: React.FC<DesignSummaryCardProps> = ({
   const displayCategory = CATEGORY_DISPLAY_MAP[design.category] || design.subcategory || design.category.replace('_', ' ');
 
   const dims: FurnitureDimensions | undefined = design.dimensions;
-  const lengthStr = dims?.length ? `${dims.length}` : '—';
-  const widthStr = dims?.width ? `${dims.width}` : '—';
-  const heightStr = dims?.height ? `${dims.height}` : '—';
-  const hasAnyDim = dims?.length || dims?.width || dims?.height;
-  const dimensionFormatted = hasAnyDim 
-    ? `${lengthStr} × ${widthStr} × ${heightStr} ${dims?.unit || 'cm'}`
+  const lengthStr = dims?.length != null ? `${dims.length}` : '—';
+  const widthStr = dims?.width != null ? `${dims.width}` : '—';
+  const depthStr = dims?.depth != null ? `${dims.depth}` : '—';
+  const heightStr = dims?.height != null ? `${dims.height}` : '—';
+  const hasAnyDim = [dims?.length, dims?.width, dims?.depth, dims?.height]
+    .some(value => value !== undefined && value !== null);
+  const dimensionFormatted = hasAnyDim
+    ? `${lengthStr} × ${widthStr} × ${depthStr} × ${heightStr} ${dims?.unit || 'cm'}`
     : 'Belum ditentukan';
 
   const visStatus = design.visualization?.status;
@@ -110,7 +112,7 @@ export const DesignSummaryCard: React.FC<DesignSummaryCardProps> = ({
   else if (currentStatus === 'completed') activeStepIndex = 5;
   else if (currentStatus === 'rejected') activeStepIndex = 3;
 
-  const timelineSteps = isRejected 
+  const timelineSteps = isRejected
     ? ['Diterima', 'Direview', 'Ditolak']
     : ['Diterima', 'Direview', 'Penawaran', 'Disetujui', 'Selesai'];
 
@@ -128,9 +130,9 @@ export const DesignSummaryCard: React.FC<DesignSummaryCardProps> = ({
 
       {hasVisualization ? (
         <div className="mb-3 rounded overflow-hidden border border-slate-800 bg-slate-950">
-          <img 
-            src={visUrl} 
-            alt="Visualisasi Furniture Custom" 
+          <img
+            src={visUrl}
+            alt="Visualisasi Furniture Custom"
             className="w-full h-48 object-cover rounded"
           />
           <div className="p-2 text-[10px] text-slate-400 font-mono flex justify-between bg-slate-900">
