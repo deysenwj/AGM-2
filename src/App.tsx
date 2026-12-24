@@ -4841,7 +4841,7 @@ export default function App() {
       {/* ── GUEST / ADMIN PRODUCT DETAIL & INQUIRY MODAL ── */}
       {selectedProductDetail && (
         <div 
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
+          className="fixed inset-0 z-[100000] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
           onClick={() => setSelectedProductDetail(null)}
         >
           <div 
