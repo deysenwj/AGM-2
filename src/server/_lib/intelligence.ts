@@ -679,7 +679,6 @@ export function filterAndRankCatalogProducts(
       if (group && group.length > 0) {
         diverseMatches.push(group[0]);
         usedIds.add(group[0].id);
-        if (diverseMatches.length === 3) break;
       }
     }
 
@@ -712,7 +711,7 @@ export function filterAndRankCatalogProducts(
     isBudgetConstrained,
     budgetCeiling: maxPrice,
     unmetConstraint,
-    closestAlternatives: alternatives.slice(0, 3),
+    closestAlternatives: alternatives,
   };
 }
 
@@ -742,7 +741,6 @@ export const AGM_BUSINESS_KNOWLEDGE = {
 export function formatProductRecommendationsBlock(products: CatalogProduct[]): string {
   const recs = products
     .filter(p => p.name && (p.image_url || (p.images && p.images[0])))
-    .slice(0, 3)
     .map(p => {
       const fc = p.final_price;
       let price = 0;
@@ -888,7 +886,7 @@ export function generateGroundedResponse(
 
     let listText = '';
     if (products.length > 0) {
-      const list = products.slice(0, 3).map(p => {
+      const list = products.map(p => {
         const fc = p.final_price;
         const finalP = (fc && typeof fc !== 'number') ? fc.originalPrice : (p.final_price || Number(p.price) || 0);
         return `- **${p.name}** (Rp ${finalP.toLocaleString('id-ID')}, stok: ${p.stock || 0})`;
@@ -900,7 +898,7 @@ export function generateGroundedResponse(
       `Toko CV Adi Guna Mandiri (AGM 2) Ketapang menyediakan varian warna modern seperti **putih, hitam, silver, dan motif serat kayu**.`,
       listText,
       `Warna dan panel (ACP warna putih / stiker kaca motif) dapat disesuaikan secara khusus (custom finishing) di bengkel workshop kami sesuai tema interior rumah Anda.`,
-      formatProductRecommendationsBlock(products.slice(0, 3)),
+      formatProductRecommendationsBlock(products),
     ].filter(Boolean).join('\n');
   }
 
@@ -908,7 +906,7 @@ export function generateGroundedResponse(
   const { matchedProducts, unmetConstraint, closestAlternatives, budgetCeiling } = filterResult;
 
   if (matchedProducts.length > 0) {
-    const topItems = matchedProducts.slice(0, 3);
+    const topItems = matchedProducts;
     const budgetNote = budgetCeiling
       ? ` yang sesuai dengan budget maksimal **Rp ${budgetCeiling.toLocaleString('id-ID')}**:`
       : ':';
@@ -953,7 +951,7 @@ export function generateGroundedResponse(
   if (unmetConstraint === 'budget' && budgetCeiling) {
     let altText = '';
     if (closestAlternatives.length > 0) {
-      altText = '\n\nSebagai alternatif terdekat dari katalog kami:\n' + closestAlternatives.slice(0, 3).map((a, i) => {
+      altText = '\n\nSebagai alternatif terdekat dari katalog kami:\n' + closestAlternatives.map((a, i) => {
         const fc = a.final_price;
         const finalP = (fc && typeof fc !== 'number') ? fc.originalPrice : (a.final_price || Number(a.price) || 0);
         return `${i + 1}. **${a.name}** — Rp ${finalP.toLocaleString('id-ID')} (${Number(a.stock) > 0 ? `Stok ${a.stock}` : 'Pre-order'})`;
@@ -967,7 +965,7 @@ export function generateGroundedResponse(
       `Namun, karena Toko CV Adi Guna Mandiri (AGM 2) Ketapang memiliki workshop mandiri, **kami bisa membuatkan rancangan custom dengan penyesuaian ukuran/bahan yang mendekati budget Anda**.`,
       '',
       `Apakah Anda ingin berkonsultasi untuk pembuatan custom sesuai ukuran ruangan Anda?`,
-      formatProductRecommendationsBlock(closestAlternatives.slice(0, 3)),
+      formatProductRecommendationsBlock(closestAlternatives),
     ].join('\n');
   }
 

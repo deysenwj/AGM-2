@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { randomUUID } from 'node:crypto'
@@ -18,9 +18,42 @@ const apiDevMiddleware = (): Plugin => ({
       const raw = Buffer.concat(chunks).toString('utf8')
       request.body = raw ? JSON.parse(raw) : undefined
       const { default: handler } = await import('./api/index.js')
-      return handler(request as never, res as never)
+
+      // Adapt Node.js ServerResponse to the Vercel response methods
+      // used by the existing AGM API handlers.
+      const response = res as typeof res & {
+        status: (code: number) => typeof res
+        json: (data: unknown) => typeof res
+      }
+
+      response.status = (code: number) => {
+        response.statusCode = code
+        return response
+      }
+
+      response.json = (data: unknown) => {
+        if (!response.headersSent) {
+          response.setHeader('Content-Type', 'application/json; charset=utf-8')
+        }
+        response.end(JSON.stringify(data))
+        return response
+      }
+
+      return handler(request as never, response as never)
     })
   },
 })
 
-export default defineConfig({ plugins: [react(), tailwindcss(), apiDevMiddleware()] })
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+
+  // Server-side only: never expose service credentials through import.meta.env.
+  process.env.SUPABASE_URL =
+    env.SUPABASE_URL || env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+  process.env.SUPABASE_SERVICE_ROLE_KEY =
+    env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+  return {
+    plugins: [react(), tailwindcss(), apiDevMiddleware()],
+  };
+});

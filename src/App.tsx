@@ -6062,7 +6062,10 @@ export default function App() {
         </div>
       )}
 
-      <AIChatWidget />
+      <AIChatWidget onOpenProduct={(recommendation) => {
+        const matchedProduct = products.find(product => product.id === recommendation.id);
+        if (matchedProduct) setSelectedProductDetail(matchedProduct);
+      }} />
 
       {/* ── TOAST NOTIFICATION ── */}
       {toastMsg && (

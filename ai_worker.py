@@ -141,7 +141,7 @@ Jika merekomendasikan produk dari katalog, sertakan blok JSON di AKHIR balasan:
 ```json_product_recommendations
 [{"id":"...","name":"...","subcategory":"...","price":0,"discount":0,"final_price":0,"stock":0,"unit":"Pcs","image_url":"..."}]
 ```
-- Maksimal 3 produk.
+- MAKSIMAL 3 produk dalam satu rekomendasi. Pilih produk paling relevan.
 - HANYA produk yang memiliki image_url pada data katalog.
 - JANGAN mengarang id, harga, stok, atau image_url.
 - Blok ini dibaca sistem untuk menampilkan foto produk. JANGAN jelaskan isi blok ke customer.
@@ -290,6 +290,19 @@ def catalog_int_value(value, default=0) -> int:
         return default
 
 
+def has_specific_catalog_need(prompt: str) -> bool:
+    """Require a product type or concrete use case before recommending."""
+    lower = (prompt or "").casefold()
+    specific_terms = (
+        "lemari", "meja", "rak", "etalase", "kitchen", "dapur",
+        "backdrop", "partisi", "pintu", "jendela", "kusen",
+        "kompor", "tv", "wardrobe", "kabinet", "rumah", "hunian",
+    )
+    return any(
+        re.search(rf"\b{re.escape(term)}\b", lower)
+        for term in specific_terms
+    )
+
 def is_catalog_recommendation_intent(prompt: str) -> bool:
     """Only activate deterministic recommendations for explicit requests."""
     lower = (prompt or "").lower()
@@ -305,64 +318,245 @@ def is_catalog_recommendation_intent(prompt: str) -> bool:
     )
     return any(re.search(pattern, lower) for pattern in patterns)
 
-def normalize_hermes_product_block(text: str, products) -> str:
-    """Build frontend-compatible recommendations from real catalog rows."""
-    records = []
-    for item in products or []:
-        image_url = item.get("image_url") or ((item.get("images") or [""])[0] if isinstance(item.get("images"), list) else "")
-        if not image_url:
-            continue
-        price = catalog_int_value(item.get("price"))
-        discount = catalog_int_value(item.get("discount"))
-        records.append({
-            "id": item.get("id"), "name": item.get("name"),
-            "subcategory": item.get("subcategory") or item.get("category"),
-            "price": price, "discount": discount,
-            "final_price": max(0, price - discount),
-            "stock": item.get("stock", 0), "unit": item.get("unit", "Pcs"),
-            "image_url": image_url,
-        })
-    clean = re.sub(r"```json_product_recommendations\s*[\s\S]*?```", "", text or "").strip()
-    return clean if not records else clean + "\n\n```json_product_recommendations\n" + json.dumps(records[:3], ensure_ascii=False) + "\n```"
+def is_greeting_intent(prompt: str) -> bool:
+    """Detect pure greetings or general conversational openings without catalog query intent."""
+    lower = (prompt or "").lower().strip()
+    # Pure greetings or status inquiries without product nouns
+    greeting_patterns = (
+        r"^selamat\s+(?:pagi|siang|sore|malam)\b",
+        r"^(?:halo|hai|hi|assalamu['a]?laikum|pagi|siang|sore|malam)\b",
+        r"^(?:halo|hai|hi)\s+admin\b",
+        r"^apakah\s+(?:agm|agm\s+assistant)\s+aktif\b",
+        r"^apa\s+kabar\b",
+    )
+    if any(re.search(pat, lower) for pat in greeting_patterns):
+        # Ensure no product keywords are present
+        has_product_words = any(w in lower for w in ['lemari', 'meja', 'rak', 'kitchen', 'etalase', 'kaca', 'aluminium', 'acp', 'harga', 'stok', 'pintu', 'kusen', 'jendela'])
+        return not has_product_words
+    return False
 
 
-def catalog_recommendation_response(products) -> str:
-    """Build recommendation prose and cards from the same in-stock catalog rows."""
-    eligible = []
-    for item in products or []:
+def generate_ai_response(
+    user_prompt: str,
+    full_prompt: str,
+    matched_catalog_items,
+    conversation_id: str,
+    session_history,
+) -> str:
+    """Select a safe response path for greetings, catalog facts, and product queries."""
+    products = [item for item, _score in matched_catalog_items]
+
+    # Greetings bypass Hermes and catalog recommendation logic.
+    if is_greeting_intent(user_prompt):
+        return (
+            "Halo! Saya AGM Assistant. Saya siap membantu Anda mencari "
+            "produk dan mendapatkan informasi dari katalog Adi Guna Mandiri. "
+            "Ada yang bisa saya bantu?"
+        )
+
+    recommendation_intent = is_catalog_recommendation_intent(user_prompt)
+
+    # Broad recommendations need clarification before calling Hermes.
+    if (
+        recommendation_intent
+        and not has_specific_catalog_need(user_prompt)
+    ):
+        return (
+            "Tentu, saya bisa membantu memilih produk AGM. "
+            "Agar rekomendasinya relevan, Anda sedang mencari produk "
+            "untuk kebutuhan apa, misalnya lemari, meja, rak, etalase, "
+            "atau perlengkapan dapur? Jika ada, sebutkan juga ukuran "
+            "atau kisaran anggarannya."
+        )
+
+    # Factual catalog queries remain authoritative.
+    # Price/stock fields inside a recommendation must not trigger a full catalog dump.
+    if not recommendation_intent:
+        factual_response = catalog_fact_response(user_prompt, products)
+        if factual_response:
+            return factual_response
+
+    try:
+        ai_response_text = call_hermes_cli(
+            full_prompt,
+            conversation_id=conversation_id,
+            history=session_history,
+        )
+    except Exception as hermes_err:
+        print(
+            f"Hermes request failed; returning safe service message: {hermes_err}",
+            flush=True,
+        )
+        ai_response_text = (
+            "Maaf, AGM Assistant sedang mengalami gangguan saat "
+            "mengakses layanan rekomendasi. Silakan coba beberapa saat lagi."
+        )
+
+    if recommendation_intent:
+        recommendation_products = [
+            item for item in products
+            if catalog_int_value(item.get("stock")) > 0
+        ]
+
+        if recommendation_products:
+            ai_response_text = normalize_hermes_product_block(
+                ai_response_text,
+                recommendation_products,
+                max_recommendations=3,
+            )
+        else:
+            return (
+                "Belum ditemukan produk dengan stok tersedia yang sesuai "
+                "dengan kebutuhan tersebut. Silakan hubungi CS AGM untuk "
+                "konfirmasi pilihan produk."
+            )
+
+    return ai_response_text
+
+def normalize_hermes_product_block(
+    text: str,
+    products,
+    include_all_if_unselected: bool = False,
+    max_recommendations: int | None = None,
+) -> str:
+    """Rebuild cards from Hermes selections or explicitly requested factual rows."""
+    catalog_by_id = {
+        str(item.get("id")): item
+        for item in products or []
+        if item.get("id") is not None
+    }
+
+    selected_products = []
+    seen_ids = set()
+
+    block_match = re.search(
+        r"```\s*json_product_recommendations\s*\n?([\s\S]*?)\s*```",
+        text or "",
+        re.IGNORECASE,
+    )
+
+    if block_match:
         try:
-            stock = catalog_int_value(item.get("stock"))
-        except (TypeError, ValueError):
-            stock = 0
+            payload = json.loads(block_match.group(1))
+            if isinstance(payload, list):
+                for recommendation in payload:
+                    if not isinstance(recommendation, dict):
+                        continue
+
+                    product_id = recommendation.get("id")
+                    if product_id is None:
+                        continue
+
+                    product_id = str(product_id)
+                    if product_id in catalog_by_id and product_id not in seen_ids:
+                        selected_products.append(catalog_by_id[product_id])
+                        seen_ids.add(product_id)
+                        if (
+                            max_recommendations is not None
+                            and len(selected_products) >= max_recommendations
+                        ):
+                            break
+        except (json.JSONDecodeError, TypeError, ValueError):
+            pass
+
+    # If Hermes omitted a usable JSON selection, match catalog names in its prose.
+    if not selected_products:
+        response_words = " " + " ".join(
+            re.findall(r"[a-z0-9]+", (text or "").casefold())
+        ) + " "
+        matched_names = []
+
+        candidates = sorted(
+            products or [],
+            key=lambda item: len(str(item.get("name") or "")),
+            reverse=True,
+        )
+
+        for item in candidates:
+            product_id = item.get("id")
+            if product_id is not None and str(product_id) in seen_ids:
+                continue
+
+            name = " ".join(
+                re.findall(r"[a-z0-9]+", str(item.get("name") or "").casefold())
+            )
+            if not name or f" {name} " not in response_words:
+                continue
+
+            # Avoid counting a shorter name already covered by a longer match.
+            if any(name in previous for previous in matched_names):
+                continue
+
+            selected_products.append(item)
+            matched_names.append(name)
+            if product_id is not None:
+                seen_ids.add(str(product_id))
+            if (
+                max_recommendations is not None
+                and len(selected_products) >= max_recommendations
+            ):
+                break
+
+    # Never turn every candidate into a recommendation when Hermes selected none.
+    # Factual catalog responses may explicitly opt in to displaying all matched rows.
+    products_for_cards = (
+        selected_products
+        if selected_products
+        else (list(products or []) if include_all_if_unselected else [])
+    )
+
+    records = []
+    for item in products_for_cards:
         image_url = item.get("image_url") or (
             (item.get("images") or [""])[0]
             if isinstance(item.get("images"), list) else ""
         )
-        if stock <= 0 or not image_url:
-            continue
-        eligible.append(item)
+        price = catalog_int_value(item.get("price"))
+        discount = catalog_int_value(item.get("discount"))
+        records.append({
+            "id": item.get("id"),
+            "name": item.get("name"),
+            "subcategory": item.get("subcategory") or item.get("category"),
+            "price": price,
+            "discount": discount,
+            "final_price": max(0, price - discount),
+            "stock": item.get("stock", 0),
+            "unit": item.get("unit", "Pcs"),
+            "image_url": image_url,
+        })
 
-    eligible = eligible[:3]
-    if not eligible:
-        return (
-            "Belum ditemukan produk dengan stok tersedia dan gambar katalog yang sesuai. "
-            "Silakan hubungi CS AGM untuk konfirmasi pilihan produk."
-        )
+    clean = re.sub(
+        r"```\s*json_product_recommendations\s*[\s\S]*?```",
+        "",
+        text or "",
+        flags=re.IGNORECASE,
+    ).strip()
 
-    lines = ["Berikut pilihan produk AGM yang tercatat tersedia di katalog:"]
-    for item in eligible:
-        price = max(0, catalog_int_value(item.get("price")) - catalog_int_value(item.get("discount")))
-        formatted_price = f"{price:,.0f}".replace(",", ".")
-        lines.append(
-            f"- **{item.get('name', 'Produk')}**: Rp {formatted_price}; "
-            f"stok {catalog_int_value(item.get('stock'))} {item.get('unit', 'Pcs')}."
-        )
-    lines.append("Silakan hubungi CS AGM untuk konfirmasi stok dan detail terbaru.")
-    return normalize_hermes_product_block("\n".join(lines), eligible)
+    if max_recommendations is not None:
+        if not records:
+            # Preserve useful explanation while removing raw catalog price/stock rows.
+            safe_lines = [
+                line for line in clean.splitlines()
+                if not re.search(r"\bRp\s*[\d.]+.*\bstok\b", line, re.IGNORECASE)
+            ]
+            safe_text = "\n".join(safe_lines).strip()
+            return safe_text or (
+                "Maaf, AGM Assistant belum dapat memvalidasi produk "
+                "yang sesuai dari katalog. Silakan coba dengan kebutuhan "
+                "produk yang lebih spesifik atau hubungi CS AGM."
+            )
+        # Never expose Hermes' raw catalog dump in recommendation responses.
+        clean = "Berikut maksimal tiga produk yang paling relevan berdasarkan katalog AGM:"
 
+    elif not records:
+        return clean
 
-def catalog_fallback_response(products) -> str:
-    return catalog_recommendation_response(products)
+    return (
+        clean
+        + "\n\n```json_product_recommendations\n"
+        + json.dumps(records, ensure_ascii=False)
+        + "\n```"
+    )
 
 
 def catalog_fact_response(prompt: str, items):
@@ -373,7 +567,7 @@ def catalog_fact_response(prompt: str, items):
     if not any(word in lower for word in ("harga", "stok", "subkategori", "deskripsi", "bahan", "material")):
         return None
     lines = []
-    for item in items[:3]:
+    for item in items:
         name = item.get("name", "Produk")
         price = catalog_int_value(item.get("price"))
         discount = catalog_int_value(item.get("discount"))
@@ -388,7 +582,9 @@ def catalog_fact_response(prompt: str, items):
         else:
             lines.append(f"**{name}**: {item.get('description') or 'Deskripsi/material belum tercatat di katalog.'}")
     base_text = "\n".join(lines) + "\n\nSilakan hubungi CS AGM untuk konfirmasi detail terbaru."
-    return normalize_hermes_product_block(base_text, items[:3])
+    return normalize_hermes_product_block(
+        base_text, items, include_all_if_unselected=True
+    )
 
 
 def call_hermes_cli(prompt: str, conversation_id: str = None, history=None) -> str:
@@ -668,10 +864,24 @@ def process_ai_job(job):
         matched_catalog_items = []
         try:
             # Fetch all active products (price > 0 or stock > 0) to maximize coverage
-            catalog_res = supabase.from_("products").select(
-                "id,name,category,subcategory,description,price,discount,stock,unit,image_url,images,arrival_type"
-            ).order("created_at", desc=True).limit(100).execute()
-            catalog_items = catalog_res.data or []
+            catalog_page_size = 500
+            catalog_offset = 0
+            catalog_items = []
+
+            while True:
+                catalog_res = supabase.from_("products").select(
+                    "id,name,category,subcategory,description,price,discount,stock,unit,image_url,images,arrival_type"
+                ).order("created_at", desc=True).order("id").range(
+                    catalog_offset, catalog_offset + catalog_page_size - 1
+                ).execute()
+
+                catalog_page = catalog_res.data or []
+                if not catalog_page:
+                    break
+
+                catalog_items.extend(catalog_page)
+                catalog_offset += len(catalog_page)
+
 
             # Filter out placeholder/empty products
             catalog_items = [
@@ -719,9 +929,9 @@ def process_ai_job(job):
                 if kitchen_query and not any(k in searchable for k in ("dapur", "kitchen")):
                     return False
                 return product_matches_constraints(item, user_prompt)
-            matched_catalog_items = [(item, score_item(item)) for item in ranked_items if (score_item(item) > 0 or broad_catalog_query) and query_relevant(item)][:3]
+            matched_catalog_items = [(item, score_item(item)) for item in ranked_items if (score_item(item) > 0 or broad_catalog_query) and query_relevant(item)]
             has_catalog_match = bool(matched_catalog_items)
-            top_items = ranked_items[:30] if any(score_item(it) > 0 for it in ranked_items) else (catalog_items[:30] if broad_catalog_query else [])
+            top_items = ranked_items if any(score_item(it) > 0 for it in ranked_items) else (catalog_items if broad_catalog_query else [])
 
             if ranked_items and score_item(ranked_items[0]) > 0:
                 top_item = ranked_items[0]
@@ -762,7 +972,7 @@ def process_ai_job(job):
                     return sum(1 for term in query_terms if term in text)
                 matched_catalog_items = [(item, fallback_score(item)) for item in catalog_items if fallback_score(item) > 0 and product_matches_constraints(item, user_prompt)]
                 matched_catalog_items.sort(key=lambda pair: (pair[1], pair[0].get("stock", 0)), reverse=True)
-                catalog_context += json.dumps(catalog_items[:30], ensure_ascii=False, default=str)
+                catalog_context += json.dumps(catalog_items, ensure_ascii=False, default=str)
                 catalog_context += "\n[/KATALOG SUPABASE]"
             else:
                 catalog_context += "Katalog sementara tidak tersedia; gunakan panduan resmi katalog AGM.\n[/KATALOG SUPABASE]"
@@ -782,25 +992,13 @@ def process_ai_job(job):
         full_prompt = f"{SYSTEM_CONSULTANT_INSTRUCTION}\n\n{catalog_context}\n\n{state_context}{vision_context}{attachment_prefix}Pertanyaan/Instruksi Customer:\n{user_prompt}"
 
         # Explicit catalog facts must bypass Hermes wording and use Supabase values.
-        factual_response = catalog_fact_response(user_prompt, [it for it, _score in matched_catalog_items])
-        if factual_response:
-            ai_response_text = factual_response
-        else:
-            try:
-                ai_response_text = call_hermes_cli(full_prompt, conversation_id=conversation_id, history=session_history)
-            except Exception as hermes_err:
-                print(f"[{time.strftime('%H:%M:%S')}] Hermes unavailable; using Supabase catalog fallback: {hermes_err}")
-                if matched_catalog_items:
-                    ai_response_text = catalog_fallback_response([it for it, _score in matched_catalog_items])
-                else:
-                    ai_response_text = "Belum ditemukan produk katalog yang sesuai dengan spesifikasi Anda. Silakan hubungi CS AGM untuk pilihan custom."
-
-        # Recommendation prose and cards must come from the same eligible catalog rows.
-        recommendation_intent = is_catalog_recommendation_intent(user_prompt)
-        if not factual_response and matched_catalog_items and recommendation_intent:
-            ai_response_text = catalog_recommendation_response(
-                [it for it, _score in matched_catalog_items]
-            )
+        ai_response_text = generate_ai_response(
+            user_prompt=user_prompt,
+            full_prompt=full_prompt,
+            matched_catalog_items=matched_catalog_items,
+            conversation_id=conversation_id,
+            session_history=session_history,
+        )
 
         # Check if job was cancelled during LLM inference
         status_check = supabase.from_("ai_jobs").select("status, error").eq("id", job_id).maybe_single().execute()
@@ -988,14 +1186,43 @@ def process_ai_job(job):
 
 def claim_ai_job():
     """Atomically claim one pending job using claim_ai_job() RPC (FOR UPDATE SKIP LOCKED).
-    Returns job dict or None if no pending jobs available."""
-    try:
-        result = supabase.rpc("claim_ai_job", {"p_worker_target": WORKER_TARGET}).execute()
-        rows = result.data or []
-        if rows:
-            return rows[0]
-    except Exception as rpc_err:
-        print(f"[{time.strftime('%H:%M:%S')}] claim_ai_job RPC failed: {rpc_err}")
+    Retries transient RPC failures up to three times.
+    Returns job dict or None if no pending jobs are available."""
+    retry_delays = (1, 2)
+
+    for attempt in range(3):
+        try:
+            result = supabase.rpc(
+                "claim_ai_job",
+                {"p_worker_target": WORKER_TARGET}
+            ).execute()
+
+            rows = result.data or []
+            if rows:
+                return rows[0]
+
+            # Successful RPC with an empty queue is not a connection failure.
+            return None
+
+        except Exception as rpc_err:
+            print(
+                f"[{time.strftime('%H:%M:%S')}] "
+                f"claim_ai_job RPC failed "
+                f"(attempt {attempt + 1}/3): {rpc_err}"
+            )
+
+            if attempt < 2:
+                delay = retry_delays[attempt]
+                print(
+                    f"[{time.strftime('%H:%M:%S')}] "
+                    f"Retrying claim_ai_job in {delay}s."
+                )
+                time.sleep(delay)
+
+    print(
+        f"[{time.strftime('%H:%M:%S')}] "
+        "claim_ai_job exhausted 3 attempts; returning None."
+    )
     return None
 
 def recover_stale_jobs():

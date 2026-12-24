@@ -1,0 +1,21 @@
+services:
+  worker:
+    container_name: agm-worker-local
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    env_file:
+      - .env.worker
+    environment:
+      WORKER_TARGET: "local"
+    networks:
+      - default
+      - agm-net
+
+networks:
+  default:
+    name: agm2_default
+  agm-net:
+    external: true
+    name: agm-net

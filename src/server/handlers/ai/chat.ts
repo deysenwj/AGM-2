@@ -310,14 +310,27 @@ async function fetchCatalogContext(
   const context = mergeConversationContext(sessionContext, userMessage, intent);
 
   try {
-    const { data, error } = await supabase
-      .from('products')
-      .select('id,name,category,subcategory,description,price,discount,stock,unit,image_url,images,arrival_type,created_at')
-      .order('created_at', { ascending: false })
-      .limit(100);
+    const catalogPageSize = 500;
+    let catalogOffset = 0;
+    const data: any[] = [];
 
-    if (error || !data || data.length === 0) {
-      console.warn('Catalog retrieval warning:', error?.message || 'empty result');
+    while (true) {
+      const { data: page, error } = await supabase
+        .from('products')
+        .select('id,name,category,subcategory,description,price,discount,stock,unit,image_url,images,arrival_type,created_at')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(catalogOffset, catalogOffset + catalogPageSize - 1);
+
+      if (error) throw error;
+      if (!page || page.length === 0) break;
+
+      data.push(...page);
+      catalogOffset += page.length;
+    }
+
+    if (data.length === 0) {
+      console.warn('Catalog retrieval warning: empty result');
       const emptyResult: FilterResult = {
         matchedProducts: [],
         filteredOutCount: 0,

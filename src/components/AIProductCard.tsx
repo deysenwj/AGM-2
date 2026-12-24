@@ -49,7 +49,7 @@ const whatsappUrlFor = (product: AIProductRecommendation) => {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
 };
 
-export const AIProductCard: FC<{ product: AIProductRecommendation }> = ({ product }) => {
+export const AIProductCard: FC<{ product: AIProductRecommendation; onOpenProduct?: (product: AIProductRecommendation) => void }> = ({ product, onOpenProduct }) => {
   const [imageFailed, setImageFailed] = useState(false);
   const imageUrl = optimizeImageUrl(product.image_url);
   const fc = product.final_price as PriceClassification | undefined;
@@ -97,6 +97,16 @@ export const AIProductCard: FC<{ product: AIProductRecommendation }> = ({ produc
         <span className={`mt-0.5 inline-block text-[10px] font-medium ${inStock ? 'text-emerald-600' : 'text-amber-600'}`}>
           {inStock ? `Stok ${product.stock} ${product.unit || ''}`.trim() : 'Pre-order'}
         </span>
+        {onOpenProduct && product.id && (
+          <button
+            type="button"
+            onClick={() => onOpenProduct(product)}
+            className="mt-1.5 mr-1 inline-flex items-center rounded-md border border-slate-300 px-2 py-1 text-[10px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400"
+            aria-label={`Lihat detail ${product.name}`}
+          >
+            Detail Produk
+          </button>
+        )}
         <a
           href={whatsappUrlFor(product)}
           target="_blank"

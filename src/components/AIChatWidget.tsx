@@ -157,7 +157,7 @@ const cleanText = sanitizeAiText(withoutProducts.replace(jsonBlockRegex, ''));
 };
 
 
-const AIChatWidget: React.FC = () => {
+const AIChatWidget: React.FC<{ onOpenProduct?: (product: AIProductRecommendation) => void }> = ({ onOpenProduct }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -1206,7 +1206,7 @@ const AIChatWidget: React.FC = () => {
                           {!!msg.productRecommendations?.length && (
                             <div className="mt-2.5 ml-8 grid grid-cols-1 gap-2 sm:grid-cols-2">
                               {msg.productRecommendations.map((product, idx) => (
-                                <AIProductCard key={product.id || `${product.name}-${idx}`} product={product} />
+                                <AIProductCard key={product.id || `${product.name}-${idx}`} product={product} onOpenProduct={onOpenProduct} />
                               ))}
                             </div>
                           )}
