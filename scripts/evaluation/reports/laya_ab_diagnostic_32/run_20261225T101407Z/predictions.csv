@@ -1,0 +1,97 @@
+﻿condition,question_id,question,expected_domain,predicted_domain,domain_correct,domain_answer_confidence,expected_intent,predicted_business_intent,business_intent_correct,business_intent_answer_confidence
+A_five_fields_id,LAYA-PRODUCT_SEARCH-07,Produk rolling door apa yang tersedia?,agm_related,unclear_domain,False,0.7174,product_search,product_search,True,0.3028
+A_five_fields_id,LAYA-PRODUCT_SEARCH-02,Saya mau lihat katalog meja TV.,agm_related,unclear_domain,False,0.4867,product_search,product_search,True,0.3687
+A_five_fields_id,LAYA-PRODUCT_SEARCH-05,Tolong tunjukkan koleksi meja rias.,agm_related,out_of_scope,False,0.6662,product_search,delivery,False,0.3649
+A_five_fields_id,LAYA-PRODUCT_SEARCH-10,Ada pilihan meja kaca di toko?,agm_related,out_of_scope,False,0.5967,product_search,product_search,True,0.4768
+A_five_fields_id,LAYA-PRODUCT_DETAIL-05,Apakah kusen aluminium cocok untuk jendela?,agm_related,out_of_scope,False,0.5901,product_detail,delivery,False,0.3557
+A_five_fields_id,LAYA-PRODUCT_DETAIL-09,Material apa yang digunakan untuk kitchen set?,agm_related,out_of_scope,False,0.5109,product_detail,delivery,False,0.364
+A_five_fields_id,LAYA-PRODUCT_DETAIL-03,Kaca yang digunakan bening atau riben?,agm_related,unclear_domain,False,0.5713,product_detail,delivery,False,0.417
+A_five_fields_id,LAYA-PRODUCT_DETAIL-07,Berapa ukuran produk yang tercantum di katalog?,agm_related,unclear_domain,False,0.5288,product_detail,store_info,False,0.2759
+A_five_fields_id,LAYA-PRICE_STOCK-05,Stok rak sepatu masih ada berapa?,agm_related,out_of_scope,False,0.7593,price_stock,price_stock,True,0.3868
+A_five_fields_id,LAYA-PRICE_STOCK-08,Bisa cek ketersediaan lemari kaca?,agm_related,out_of_scope,False,0.6768,price_stock,none,False,0.8219
+A_five_fields_id,LAYA-PRICE_STOCK-09,Berapa kisaran harga meja kaca di katalog?,agm_related,unclear_domain,False,0.8105,price_stock,price_stock,True,0.9038
+A_five_fields_id,LAYA-PRICE_STOCK-06,Harga kusen aluminium berapa ya?,agm_related,unclear_domain,False,0.7328,price_stock,delivery,False,0.4488
+A_five_fields_id,LAYA-RECOMMENDATION-01,"Saya butuh lemari untuk kamar yang sempit, sarankan yang cocok.",agm_related,out_of_scope,False,0.6746,recommendation,delivery,False,0.5885
+A_five_fields_id,LAYA-RECOMMENDATION-07,Saya ingin lemari yang cocok untuk kamar anak.,agm_related,out_of_scope,False,0.7487,recommendation,custom_order,False,0.6629
+A_five_fields_id,LAYA-RECOMMENDATION-08,Model meja rias apa yang bagus untuk ruangan kecil?,agm_related,out_of_scope,False,0.7147,recommendation,product_search,False,0.3123
+A_five_fields_id,LAYA-RECOMMENDATION-09,Bantu saya memilih produk kaca untuk ruang tamu.,agm_related,out_of_scope,False,0.6146,recommendation,delivery,False,0.3224
+A_five_fields_id,LAYA-CUSTOM_ORDER-07,Bisa custom partisi aluminium sampai plafon?,agm_related,out_of_scope,False,0.7661,custom_order,custom_order,True,0.724
+A_five_fields_id,LAYA-CUSTOM_ORDER-02,Bisa bikin kitchen set mengikuti bentuk dapur saya?,agm_related,out_of_scope,False,0.5648,custom_order,custom_order,True,0.291
+A_five_fields_id,LAYA-CUSTOM_ORDER-04,Apakah bisa pesan meja TV sesuai ukuran dinding?,agm_related,unclear_domain,False,0.7035,custom_order,custom_order,True,0.3231
+A_five_fields_id,LAYA-CUSTOM_ORDER-05,Bisa buat lemari dengan tambahan laci?,agm_related,out_of_scope,False,0.8128,custom_order,custom_order,True,0.428
+A_five_fields_id,LAYA-STORE_INFO-04,Apa nomor WhatsApp toko?,agm_related,unclear_domain,False,0.9105,store_info,store_info,True,0.6506
+A_five_fields_id,LAYA-STORE_INFO-10,Toko ini berada di Kabupaten Ketapang?,agm_related,out_of_scope,False,0.7083,store_info,store_info,True,0.991
+A_five_fields_id,LAYA-HUMAN_HANDOFF-05,Ada admin yang bisa saya hubungi sekarang?,agm_related,out_of_scope,False,0.4738,store_info,delivery,False,0.6467
+A_five_fields_id,LAYA-STORE_INFO-05,Apakah toko buka pada hari Minggu?,agm_related,out_of_scope,False,0.6787,store_info,delivery,False,0.9372
+A_five_fields_id,LAYA-DELIVERY-07,Bisa antar pesanan ke luar pusat kota Ketapang?,agm_related,unclear_domain,False,0.5615,delivery,delivery,True,0.8545
+A_five_fields_id,LAYA-DELIVERY-06,Bagaimana proses pengantaran produk kaca?,agm_related,unclear_domain,False,0.8268,delivery,delivery,True,0.4365
+A_five_fields_id,LAYA-DELIVERY-08,Apakah pengiriman dilakukan oleh pihak toko?,agm_related,out_of_scope,False,0.4207,delivery,delivery,True,0.9769
+A_five_fields_id,LAYA-DELIVERY-02,Pengiriman toko menjangkau daerah mana saja?,agm_related,out_of_scope,False,0.6996,delivery,delivery,True,0.9984
+A_five_fields_id,LAYA-HUMAN_HANDOFF-09,Tolong hubungkan saya dengan orang toko.,agm_related,out_of_scope,False,0.8552,none,store_info,False,0.3536
+A_five_fields_id,LAYA-HUMAN_HANDOFF-01,Saya ingin berbicara langsung dengan admin.,agm_related,out_of_scope,False,0.5788,none,none,True,0.829
+A_five_fields_id,LAYA-HUMAN_HANDOFF-06,Saya ingin berbicara dengan teknisi aluminium.,agm_related,out_of_scope,False,0.7702,none,delivery,False,0.501
+A_five_fields_id,LAYA-CLARIFICATION-09,Mau tanya soal produk.,agm_related,out_of_scope,False,0.5737,none,product_search,False,0.9393
+B_two_fields_id,LAYA-PRODUCT_SEARCH-07,Produk rolling door apa yang tersedia?,agm_related,unclear_domain,False,0.7174,product_search,product_search,True,0.3028
+B_two_fields_id,LAYA-PRODUCT_SEARCH-02,Saya mau lihat katalog meja TV.,agm_related,unclear_domain,False,0.4867,product_search,product_search,True,0.3687
+B_two_fields_id,LAYA-PRODUCT_SEARCH-05,Tolong tunjukkan koleksi meja rias.,agm_related,out_of_scope,False,0.6662,product_search,delivery,False,0.3649
+B_two_fields_id,LAYA-PRODUCT_SEARCH-10,Ada pilihan meja kaca di toko?,agm_related,out_of_scope,False,0.5967,product_search,product_search,True,0.4768
+B_two_fields_id,LAYA-PRODUCT_DETAIL-05,Apakah kusen aluminium cocok untuk jendela?,agm_related,out_of_scope,False,0.5901,product_detail,delivery,False,0.3557
+B_two_fields_id,LAYA-PRODUCT_DETAIL-09,Material apa yang digunakan untuk kitchen set?,agm_related,out_of_scope,False,0.5109,product_detail,delivery,False,0.364
+B_two_fields_id,LAYA-PRODUCT_DETAIL-03,Kaca yang digunakan bening atau riben?,agm_related,unclear_domain,False,0.5713,product_detail,delivery,False,0.417
+B_two_fields_id,LAYA-PRODUCT_DETAIL-07,Berapa ukuran produk yang tercantum di katalog?,agm_related,unclear_domain,False,0.5288,product_detail,store_info,False,0.2759
+B_two_fields_id,LAYA-PRICE_STOCK-05,Stok rak sepatu masih ada berapa?,agm_related,out_of_scope,False,0.7593,price_stock,price_stock,True,0.3868
+B_two_fields_id,LAYA-PRICE_STOCK-08,Bisa cek ketersediaan lemari kaca?,agm_related,out_of_scope,False,0.6768,price_stock,none,False,0.8219
+B_two_fields_id,LAYA-PRICE_STOCK-09,Berapa kisaran harga meja kaca di katalog?,agm_related,unclear_domain,False,0.8105,price_stock,price_stock,True,0.9038
+B_two_fields_id,LAYA-PRICE_STOCK-06,Harga kusen aluminium berapa ya?,agm_related,unclear_domain,False,0.7328,price_stock,delivery,False,0.4488
+B_two_fields_id,LAYA-RECOMMENDATION-01,"Saya butuh lemari untuk kamar yang sempit, sarankan yang cocok.",agm_related,out_of_scope,False,0.6746,recommendation,delivery,False,0.5885
+B_two_fields_id,LAYA-RECOMMENDATION-07,Saya ingin lemari yang cocok untuk kamar anak.,agm_related,out_of_scope,False,0.7487,recommendation,custom_order,False,0.6629
+B_two_fields_id,LAYA-RECOMMENDATION-08,Model meja rias apa yang bagus untuk ruangan kecil?,agm_related,out_of_scope,False,0.7147,recommendation,product_search,False,0.3123
+B_two_fields_id,LAYA-RECOMMENDATION-09,Bantu saya memilih produk kaca untuk ruang tamu.,agm_related,out_of_scope,False,0.6146,recommendation,delivery,False,0.3224
+B_two_fields_id,LAYA-CUSTOM_ORDER-07,Bisa custom partisi aluminium sampai plafon?,agm_related,out_of_scope,False,0.7661,custom_order,custom_order,True,0.724
+B_two_fields_id,LAYA-CUSTOM_ORDER-02,Bisa bikin kitchen set mengikuti bentuk dapur saya?,agm_related,out_of_scope,False,0.5648,custom_order,custom_order,True,0.291
+B_two_fields_id,LAYA-CUSTOM_ORDER-04,Apakah bisa pesan meja TV sesuai ukuran dinding?,agm_related,unclear_domain,False,0.7035,custom_order,custom_order,True,0.3231
+B_two_fields_id,LAYA-CUSTOM_ORDER-05,Bisa buat lemari dengan tambahan laci?,agm_related,out_of_scope,False,0.8128,custom_order,custom_order,True,0.428
+B_two_fields_id,LAYA-STORE_INFO-04,Apa nomor WhatsApp toko?,agm_related,unclear_domain,False,0.9105,store_info,store_info,True,0.6506
+B_two_fields_id,LAYA-STORE_INFO-10,Toko ini berada di Kabupaten Ketapang?,agm_related,out_of_scope,False,0.7083,store_info,store_info,True,0.991
+B_two_fields_id,LAYA-HUMAN_HANDOFF-05,Ada admin yang bisa saya hubungi sekarang?,agm_related,out_of_scope,False,0.4738,store_info,delivery,False,0.6467
+B_two_fields_id,LAYA-STORE_INFO-05,Apakah toko buka pada hari Minggu?,agm_related,out_of_scope,False,0.6787,store_info,delivery,False,0.9372
+B_two_fields_id,LAYA-DELIVERY-07,Bisa antar pesanan ke luar pusat kota Ketapang?,agm_related,unclear_domain,False,0.5615,delivery,delivery,True,0.8545
+B_two_fields_id,LAYA-DELIVERY-06,Bagaimana proses pengantaran produk kaca?,agm_related,unclear_domain,False,0.8268,delivery,delivery,True,0.4365
+B_two_fields_id,LAYA-DELIVERY-08,Apakah pengiriman dilakukan oleh pihak toko?,agm_related,out_of_scope,False,0.4207,delivery,delivery,True,0.9769
+B_two_fields_id,LAYA-DELIVERY-02,Pengiriman toko menjangkau daerah mana saja?,agm_related,out_of_scope,False,0.6996,delivery,delivery,True,0.9984
+B_two_fields_id,LAYA-HUMAN_HANDOFF-09,Tolong hubungkan saya dengan orang toko.,agm_related,out_of_scope,False,0.8552,none,store_info,False,0.3536
+B_two_fields_id,LAYA-HUMAN_HANDOFF-01,Saya ingin berbicara langsung dengan admin.,agm_related,out_of_scope,False,0.5788,none,none,True,0.829
+B_two_fields_id,LAYA-HUMAN_HANDOFF-06,Saya ingin berbicara dengan teknisi aluminium.,agm_related,out_of_scope,False,0.7702,none,delivery,False,0.501
+B_two_fields_id,LAYA-CLARIFICATION-09,Mau tanya soal produk.,agm_related,out_of_scope,False,0.5737,none,product_search,False,0.9393
+C_two_fields_en,LAYA-PRODUCT_SEARCH-07,Produk rolling door apa yang tersedia?,agm_related,unclear_domain,False,0.5392,product_search,product_search,True,0.3083
+C_two_fields_en,LAYA-PRODUCT_SEARCH-02,Saya mau lihat katalog meja TV.,agm_related,unclear_domain,False,0.6975,product_search,store_info,False,0.9513
+C_two_fields_en,LAYA-PRODUCT_SEARCH-05,Tolong tunjukkan koleksi meja rias.,agm_related,out_of_scope,False,0.4084,product_search,none,False,0.67
+C_two_fields_en,LAYA-PRODUCT_SEARCH-10,Ada pilihan meja kaca di toko?,agm_related,out_of_scope,False,0.4093,product_search,recommendation,False,0.3967
+C_two_fields_en,LAYA-PRODUCT_DETAIL-05,Apakah kusen aluminium cocok untuk jendela?,agm_related,unclear_domain,False,0.9325,product_detail,none,False,0.9612
+C_two_fields_en,LAYA-PRODUCT_DETAIL-09,Material apa yang digunakan untuk kitchen set?,agm_related,unclear_domain,False,0.8047,product_detail,none,False,0.4493
+C_two_fields_en,LAYA-PRODUCT_DETAIL-03,Kaca yang digunakan bening atau riben?,agm_related,unclear_domain,False,0.8622,product_detail,none,False,0.8795
+C_two_fields_en,LAYA-PRODUCT_DETAIL-07,Berapa ukuran produk yang tercantum di katalog?,agm_related,out_of_scope,False,0.6402,product_detail,none,False,0.8736
+C_two_fields_en,LAYA-PRICE_STOCK-05,Stok rak sepatu masih ada berapa?,agm_related,out_of_scope,False,0.7784,price_stock,none,False,0.6783
+C_two_fields_en,LAYA-PRICE_STOCK-08,Bisa cek ketersediaan lemari kaca?,agm_related,unclear_domain,False,0.6596,price_stock,store_info,False,0.633
+C_two_fields_en,LAYA-PRICE_STOCK-09,Berapa kisaran harga meja kaca di katalog?,agm_related,unclear_domain,False,0.7987,price_stock,price_stock,True,0.9977
+C_two_fields_en,LAYA-PRICE_STOCK-06,Harga kusen aluminium berapa ya?,agm_related,out_of_scope,False,0.521,price_stock,price_stock,True,0.9997
+C_two_fields_en,LAYA-RECOMMENDATION-01,"Saya butuh lemari untuk kamar yang sempit, sarankan yang cocok.",agm_related,out_of_scope,False,0.5439,recommendation,custom_order,False,0.9879
+C_two_fields_en,LAYA-RECOMMENDATION-07,Saya ingin lemari yang cocok untuk kamar anak.,agm_related,out_of_scope,False,0.7154,recommendation,custom_order,False,0.9882
+C_two_fields_en,LAYA-RECOMMENDATION-08,Model meja rias apa yang bagus untuk ruangan kecil?,agm_related,out_of_scope,False,0.7378,recommendation,recommendation,True,0.3951
+C_two_fields_en,LAYA-RECOMMENDATION-09,Bantu saya memilih produk kaca untuk ruang tamu.,agm_related,out_of_scope,False,0.7321,recommendation,recommendation,True,0.7649
+C_two_fields_en,LAYA-CUSTOM_ORDER-07,Bisa custom partisi aluminium sampai plafon?,agm_related,out_of_scope,False,0.5814,custom_order,custom_order,True,0.4681
+C_two_fields_en,LAYA-CUSTOM_ORDER-02,Bisa bikin kitchen set mengikuti bentuk dapur saya?,agm_related,out_of_scope,False,0.8528,custom_order,recommendation,False,0.7485
+C_two_fields_en,LAYA-CUSTOM_ORDER-04,Apakah bisa pesan meja TV sesuai ukuran dinding?,agm_related,unclear_domain,False,0.5086,custom_order,store_info,False,0.8735
+C_two_fields_en,LAYA-CUSTOM_ORDER-05,Bisa buat lemari dengan tambahan laci?,agm_related,out_of_scope,False,0.4685,custom_order,recommendation,False,0.608
+C_two_fields_en,LAYA-STORE_INFO-04,Apa nomor WhatsApp toko?,agm_related,unclear_domain,False,0.9986,store_info,none,False,0.6696
+C_two_fields_en,LAYA-STORE_INFO-10,Toko ini berada di Kabupaten Ketapang?,agm_related,unclear_domain,False,0.992,store_info,store_info,True,0.999
+C_two_fields_en,LAYA-HUMAN_HANDOFF-05,Ada admin yang bisa saya hubungi sekarang?,agm_related,unclear_domain,False,0.7962,store_info,none,False,0.8622
+C_two_fields_en,LAYA-STORE_INFO-05,Apakah toko buka pada hari Minggu?,agm_related,unclear_domain,False,0.5105,store_info,none,False,0.4365
+C_two_fields_en,LAYA-DELIVERY-07,Bisa antar pesanan ke luar pusat kota Ketapang?,agm_related,unclear_domain,False,0.4281,delivery,delivery,True,0.8449
+C_two_fields_en,LAYA-DELIVERY-06,Bagaimana proses pengantaran produk kaca?,agm_related,out_of_scope,False,0.7729,delivery,none,False,0.9529
+C_two_fields_en,LAYA-DELIVERY-08,Apakah pengiriman dilakukan oleh pihak toko?,agm_related,out_of_scope,False,0.7931,delivery,delivery,True,0.9294
+C_two_fields_en,LAYA-DELIVERY-02,Pengiriman toko menjangkau daerah mana saja?,agm_related,unclear_domain,False,0.898,delivery,delivery,True,0.9963
+C_two_fields_en,LAYA-HUMAN_HANDOFF-09,Tolong hubungkan saya dengan orang toko.,agm_related,agm_related,True,0.4616,none,store_info,False,0.8749
+C_two_fields_en,LAYA-HUMAN_HANDOFF-01,Saya ingin berbicara langsung dengan admin.,agm_related,out_of_scope,False,0.9547,none,none,True,0.8997
+C_two_fields_en,LAYA-HUMAN_HANDOFF-06,Saya ingin berbicara dengan teknisi aluminium.,agm_related,out_of_scope,False,0.9733,none,recommendation,False,0.9559
+C_two_fields_en,LAYA-CLARIFICATION-09,Mau tanya soal produk.,agm_related,out_of_scope,False,0.6972,none,product_search,False,0.9145

@@ -27,11 +27,6 @@ export interface PriceClassification {
 
 const WHATSAPP_NUMBER = '6289694127723';
 
-const formatRupiah = (value?: number) =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0
-    ? `Rp ${value.toLocaleString('id-ID')}`
-    : 'Harga hubungi toko';
-
 const optimizeImageUrl = (url?: string) => {
   const clean = typeof url === 'string' ? url.trim() : '';
   if (!clean) return '';
@@ -52,23 +47,15 @@ const whatsappUrlFor = (product: AIProductRecommendation) => {
 export const AIProductCard: FC<{ product: AIProductRecommendation; onOpenProduct?: (product: AIProductRecommendation) => void }> = ({ product, onOpenProduct }) => {
   const [imageFailed, setImageFailed] = useState(false);
   const imageUrl = optimizeImageUrl(product.image_url);
-  const fc = product.final_price as PriceClassification | undefined;
-  const isClassifier = fc && typeof fc !== 'number';
-  const finalPrice = typeof product.final_price === 'number' ? product.final_price : (isClassifier ? fc.finalPrice : product.price);
-  const hasDiscount = Number(product.discount) > 0 && Number(product.price) > 0;
-  const inStock = Number(product.stock) > 0;
-  const showPrice = isClassifier ? fc.isPriced : typeof product.final_price === 'number';
-  const priceText = isClassifier
-    ? (fc.status === 'preorder' ? 'Pre-order (konfirmasi harga)' : fc.status === 'invalid_price_data' ? 'Harga tidak valid' : fc.isPriced ? `Rp ${fc.finalPrice.toLocaleString('id-ID')}` : 'Harga hubungi toko')
-    : formatRupiah(finalPrice);
 
   return (
-    <article className="flex gap-2.5 rounded-xl border border-slate-200 bg-white p-2 transition-colors hover:border-slate-300">
-      <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-slate-100">
+    <article className="flex min-w-0 gap-3 rounded-lg border border-[#E5E5E5] bg-white p-3 transition-all hover:border-[#BDBDBD] hover:shadow-sm">
+      <div className="h-20 w-20 shrink-0 overflow-hidden rounded-md bg-[#F7F7F7]">
         {imageUrl && !imageFailed ? (
           <img
             src={imageUrl}
-            alt={product.name}
+            alt=""
+            aria-hidden="true"
             loading="lazy"
             decoding="async"
             onError={() => setImageFailed(true)}
@@ -84,19 +71,10 @@ export const AIProductCard: FC<{ product: AIProductRecommendation; onOpenProduct
       </div>
 
       <div className="min-w-0 flex-1">
-        <p className="line-clamp-2 text-[12.5px] font-semibold leading-snug text-slate-900">{product.name}</p>
+        <p className="line-clamp-2 text-[13px] font-semibold leading-snug text-slate-900 sm:text-sm">{product.name}</p>
         {product.subcategory && (
-          <p className="mt-0.5 truncate text-[10.5px] uppercase tracking-wide text-slate-400">{product.subcategory}</p>
+          <p className="mt-1 inline-flex max-w-full truncate rounded-full bg-[#F7F7F7] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">{product.subcategory}</p>
         )}
-        <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
-          <span className={`text-[12px] font-bold ${showPrice ? 'text-slate-900' : 'text-slate-500'}`}>{showPrice ? priceText : formatRupiah(finalPrice)}</span>
-          {hasDiscount && <span className="text-[10px] text-slate-400 line-through">{formatRupiah(product.price)}</span>}
-          {isClassifier && fc.status === 'preorder' && <span className="text-[10px] text-amber-600">Pre-order — konfirmasi harga</span>}
-          {isClassifier && fc.status === 'invalid_price_data' && <span className="text-[10px] text-red-500">Data harga tidak valid</span>}
-        </div>
-        <span className={`mt-0.5 inline-block text-[10px] font-medium ${inStock ? 'text-emerald-600' : 'text-amber-600'}`}>
-          {inStock ? `Stok ${product.stock} ${product.unit || ''}`.trim() : 'Pre-order'}
-        </span>
         {onOpenProduct && product.id && (
           <button
             type="button"

@@ -137,6 +137,72 @@ assert.equal(classifyUserIntent('jam operasional toko buka jam berapa?'), 'opera
 assert.equal(classifyUserIntent('apakah ada kasur busa atau sofa?'), 'out_of_scope');
 console.log('✓ Intent classification passed');
 
+// Test 3A: Address wording variants resolve to verified store information.
+for (const phrase of [
+  'dimana alamat anda',
+  'alamat tokonya dimana',
+  'dimana alamat AGM 2?',
+  'alamat toko AGM'
+]) {
+  assert.equal(
+    classifyUserIntent(phrase),
+    'showroom_info',
+    `Address query should resolve consistently: ${phrase}`
+  );
+}
+
+assert.notEqual(
+  classifyUserIntent('alamat pengiriman saya'),
+  'showroom_info',
+  'A delivery address must not be mistaken for the store address'
+);
+
+const addressResponse = generateGroundedResponse(
+  'showroom_info',
+  { matchedProducts: [] },
+  {}
+);
+assert(addressResponse.includes('Toko AGM 2'));
+assert(addressResponse.includes('Jalan Rahadi Ismail'));
+assert(addressResponse.includes('Desa Padang'));
+assert(addressResponse.includes('07.30 - 21.00 WIB setiap hari'));
+assert(addressResponse.includes('0896-9412-7723'));
+assert(!/showroom/i.test(addressResponse));
+
+// Test 3B: Informal uncertainty and conversational feedback.
+for (const phrase of [
+  'galau saya ini mau belanja disini bingung',
+  'galau ni gua',
+  'gua galau kok lu malah bilang bingung',
+  'kocak lu'
+]) {
+  assert.equal(
+    classifyUserIntent(phrase),
+    'clarification',
+    `Informal conversation should be handled politely: ${phrase}`
+  );
+}
+
+const clarificationResponse = generateGroundedResponse(
+  'clarification',
+  { matchedProducts: [] },
+  {}
+);
+
+assert(clarificationResponse.includes('Maaf'));
+assert(clarificationResponse.includes('tanpa berasumsi'));
+assert(clarificationResponse.includes('Toko AGM 2'));
+assert(!clarificationResponse.includes('\\n'));
+assert(!/di luar cakupan/i.test(clarificationResponse));
+
+// Deterministic business responses must contain real line breaks,
+// never the visible backslash-n sequence.
+assert(!addressResponse.includes('\\n'));
+assert(addressResponse.includes('\n'));
+
+console.log('✓ Address formatting and informal conversation passed');
+
+
 // Test 4: Scenario "rekomendasi lemari"
 console.log('Test 4: Scenario "rekomendasi lemari"');
 const c4 = extractConstraintsFromMessage('rekomendasi lemari');
@@ -230,4 +296,20 @@ assert.equal(ctxKitchen.constraints.doors, undefined, 'Doors should be reset for
 assert.equal(ctxKitchen.constraints.maxPrice, undefined, 'Old budget should be reset');
 console.log('✓ Scenario 12 passed');
 
-console.log('--- ALL 12 TESTS PASSED SUCCESSFULLY! ---');
+
+const materialResponse = generateGroundedResponse(
+  'material_comparison',
+  { matchedProducts: [] },
+  {}
+);
+assert(
+  !/tahan air|anti rayap|anti gores|mudah dilap|tidak berkarat|tahan panas|tahan benturan|tidak mudah pecah/i.test(materialResponse),
+  'Material comparison must not assert unsupported technical performance'
+);
+
+assert(
+  !/100%.*anti rayap|tahan air/i.test(text5),
+  'Product recommendation must not claim unverified material properties'
+);
+
+console.log('--- ALL INTELLIGENCE TESTS PASSED! ---');

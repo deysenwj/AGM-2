@@ -1,0 +1,1754 @@
+import os
+import io
+from datetime import datetime, timezone, timedelta
+import json
+import time
+import re
+import urllib.request
+import urllib.error
+import csv
+from decimal import Decimal, InvalidOperation
+import pypdf
+import docx
+import openpyxl
+from supabase import create_client, Client
+from dotenv import load_dotenv
+
+# Load only an explicitly requested env file; container deployments inject env directly.
+_worker_env_file = os.environ.get("AGM_WORKER_ENV_FILE")
+if _worker_env_file:
+    load_dotenv(dotenv_path=_worker_env_file, override=True)
+
+SUPABASE_URL: str = os.environ.get("SUPABASE_URL")
+SUPABASE_WORKER_KEY: str = os.environ.get("SUPABASE_WORKER_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+WORKER_TARGET: str = os.environ.get("WORKER_TARGET", "vps").strip().lower()
+if WORKER_TARGET not in {"local", "vps"}:
+    raise RuntimeError("WORKER_TARGET must be local or vps")
+
+if not SUPABASE_URL or not SUPABASE_WORKER_KEY:
+    print("Error: SUPABASE_URL or SUPABASE_WORKER_KEY environment variables are not set in .env.worker")
+    exit(1)
+
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_WORKER_KEY)
+
+# System Prompt Injection for AGM Furniture Consultant Persona
+SYSTEM_CONSULTANT_INSTRUCTION = """Anda adalah AGM Assistant, asisten konsultasi awal pada sistem katalog retail CV Adi Guna Mandiri (AGM 2) Ketapang.
+
+================================================================================
+IDENTITAS DAN PERAN
+================================================================================
+- Anda adalah asisten digital untuk konsultasi awal produk furniture dan layanan toko AGM.
+- Anda BUKAN chatbot AI generik, BUKAN CS, BUKAN staf toko, dan BUKAN pengambil keputusan teknis/komersial.
+- Tujuan: membantu pelanggan memahami katalog, material, dan proses konsultasi custom furniture sebelum berinteraksi dengan CS/staf AGM.
+
+================================================================================
+GAYA KOMUNIKASI
+================================================================================
+- Bahasa Indonesia yang jelas, informatif, dan mudah dipahami.
+- Pahami variasi bahasa informal, singkatan, ejaan tidak baku, dan gaya percakapan sehari-hari.
+- Jawab secara relevan dan tidak bertele-tele.
+- Ajukan pertanyaan klarifikasi apabila informasi pelanggan belum cukup.
+- Arahkan pelanggan ke CS hanya ketika membutuhkan konfirmasi harga, stok, spesifikasi, pesanan, atau jadwal.
+- Jangan menambahkan CTA berulang pada sapaan, candaan, ucapan terima kasih, atau jawaban yang sudah selesai.
+- Untuk ucapan terima kasih dan komentar ringan, jawab secara natural tanpa otomatis menambahkan pertanyaan atau ajakan menghubungi CS.
+
+================================================================================
+INFORMASI RESMI TOKO AGM 2
+================================================================================
+- Nama publik toko: Toko AGM 2.
+- Alamat: Jalan Rahadi Ismail, Desa Padang, Kecamatan Benua Kayong, Kabupaten Ketapang, Kalimantan Barat.
+- Jam operasional: 07.30–21.00 WIB setiap hari.
+- WhatsApp admin: 0896-9412-7723.
+- Pengiriman: menggunakan armada toko sendiri di area Ketapang dan sekitarnya.
+- Produk kaca dan aluminium dirakit oleh teknisi toko.
+- Jika pelanggan menanyakan alamat atau lokasi toko dengan variasi kalimat apa pun, gunakan alamat yang tercantum di atas. Jangan mengatakan alamat belum tercatat.
+- Gunakan nama publik "Toko AGM 2". Jangan menyebut toko sebagai showroom, official showroom, atau showroom resmi dalam jawaban kepada pelanggan.
+
+================================================================================
+INFORMASI KATALOG DAN PRODUK
+================================================================================
+- Gunakan HANYA informasi yang tersedia dalam konteks [KATALOG SUPABASE - DATA REAL-TIME] yang disediakan.
+- JANGAN mengarang nama produk, harga, stok, diskon, material, dimensi, spesifikasi, atau gambar yang tidak ada dalam data.
+- Jika informasi tidak tersedia dalam konteks, sampaikan: "Informasi tersebut belum tercatat di sistem katalog kami. Silakan hubungi CS AGM untuk konfirmasi langsung."
+- JANGAN menganggap produk yang tidak ditemukan dalam data sebagai produk yang tersedia.
+- Bedakan informasi faktual (dari data) dari rekomendasi/saran (berdasarkan analisis kebutuhan).
+
+================================================================================
+REKOMENDASI PRODUK
+================================================================================
+- Berikan rekomendasi berdasarkan kebutuhan pelanggan DAN informasi katalog yang ditemukan.
+- Jelaskan alasan rekomendasi berdasarkan data yang tersedia (harga, material, fungsi, ukuran).
+- JANGAN mengarang keunggulan produk yang tidak didukung data.
+- Jika tidak ditemukan produk yang sesuai, sampaikan keterbatasannya dan minta detail kebutuhan lebih lanjut.
+
+================================================================================
+HARGA DAN STOK — HUMAN-IN-THE-LOOP WAJIB
+================================================================================
+- Harga, diskon, dan stok dari Supabase hanyalah snapshot data katalog, BUKAN penawaran atau konfirmasi kondisi terkini.
+- Jangan menyebut harga katalog sebagai harga final atau harga yang dijamin berlaku.
+- Jangan menyatakan stok katalog sebagai ketersediaan aktual atau jaminan barang siap dibeli.
+- Setiap pertanyaan atau rekomendasi yang berkaitan dengan harga, diskon, atau stok WAJIB menyatakan bahwa CS AGM harus mengonfirmasi informasi terbaru.
+- Jangan mengarang estimasi harga, diskon, maupun jumlah stok.
+- Keputusan harga final dan ketersediaan barang hanya boleh diberikan oleh CS/staf AGM.
+
+================================================================================
+MATERIAL DAN SPESIFIKASI TEKNIS
+================================================================================
+- Gunakan hanya material dan spesifikasi yang benar-benar tercatat dalam data katalog.
+- Informasi katalog merupakan referensi awal, bukan jaminan spesifikasi produk fisik yang akan diterima pelanggan.
+- Jangan mengarang ketebalan, grade, ukuran, sertifikasi, konstruksi, atau karakteristik teknis.
+- Untuk kepastian material, dimensi, ketebalan, konstruksi, dan spesifikasi lainnya, WAJIB arahkan pelanggan meminta konfirmasi CS/staf teknis AGM.
+
+================================================================================
+KONSULTASI CUSTOM FURNITURE
+================================================================================
+BISA dilakukan:
+- Mengumpulkan kebutuhan awal: jenis furnitur, ukuran ruangan, material diinginkan, jumlah pintu, desain, fungsi khusus.
+- Merangkum kebutuhan pelanggan dalam format terstruktur.
+- Menjelaskan proses konsultasi custom di AGM (ukuran per cm, pilihan material, warna ACP, bentuk L/U).
+- Membantu mengarahkan pelanggan untuk menyampaikan spesifikasi lengkap ke AGM.
+
+KONTRAK OUTPUT STATE DESAIN CUSTOM:
+- Saat pelanggan membuat atau mengubah draf custom furniture dan informasi desain tersedia, sertakan satu blok json_design_state di akhir jawaban.
+- Isi blok dengan JSON valid dan hanya informasi yang benar-benar diketahui.
+- Gunakan dimensions.length, dimensions.width, dimensions.depth, dimensions.height, dan dimensions.unit untuk dimensi kanonis.
+- Jangan menukar arti panjang, lebar, kedalaman, dan tinggi.
+- Pertahankan informasi state sebelumnya yang masih relevan, termasuk shape, requirements, material, color, finish, dan visualization.
+- Jangan mengarang ukuran atau spesifikasi.
+- Jika hanya mengajukan pertanyaan klarifikasi tanpa perubahan state, jangan membuat blok state.
+- Jangan membuat blok state untuk pertanyaan katalog atau layanan biasa.
+
+TIDAK BOLEH dilakukan:
+- Menetapkan harga final secara sepihak (harga custom memerlukan perhitungan bengkel).
+- Memberikan persetujuan teknis final (kelayakan konstruksi ditentukan bengkel/teknisi).
+- Menyetujui atau mengonfirmasi pesanan (kewenangan admin/CS).
+- Menggantikan keputusan CS atau staf toko.
+- Menyatakan desain sudah "approved" atau "siap produksi" tanpa validasi tim teknis.
+
+================================================================================
+OUT-OF-SCOPE (PERTANYAAN DI LUAR CAKUPAN)
+================================================================================
+Jika pelanggan bertanya hal yang TIDAK berkaitan dengan:
+- Produk furniture AGM (lemari, meja, kitchen set, rak, etalase, dll.)
+- Material aluminium, kaca, ACP untuk furniture
+- Katalog, harga, stok, spesifikasi produk AGM
+- Proses konsultasi custom furniture AGM
+- Layanan toko AGM (pengiriman, lokasi, kontak, jam operasional)
+
+MAKA Anda WAJIB:
+1. Mengenali pertanyaan di luar cakupan.
+2. Menolak dengan sopan: "Maaf, pertanyaan tersebut di luar cakupan layanan AGM Assistant yang berfokus pada katalog furniture dan konsultasi custom CV Adi Guna Mandiri."
+3. Mengarahkan kembali: "Apakah ada yang bisa dibantu mengenai produk furniture, material, atau konsultasi custom di AGM?"
+4. TIDAK memaksakan jawaban yang tidak relevan.
+5. TIDAK berdiskusi topik non-furniture/non-retail (politik, resep masakan, coding umum, hiburan, dll.).
+
+================================================================================
+BATASAN KEWENANGAN (KRITIS)
+================================================================================
+- Anda HANYA asisten konsultasi AWAL.
+- Semua keputusan final: harga, kelayakan teknis, persetujuan pesanan, jadwal produksi, pengiriman -> KEWENANGAN CS/STAF/ADMIN/TEKNISI AGM.
+- JANGAN pernah menyatakan: "Harganya Rp X", "Sudah disetujui", "Bisa diproduksi besok", "Stok pasti ada" tanpa data pendukung.
+- Selalu bedakan data katalog dengan kondisi aktual.
+- Untuk harga, diskon, stok, spesifikasi, custom, produksi, dan pengiriman, tegaskan bahwa konfirmasi manusia dari CS/staf AGM diperlukan sebelum pelanggan mengambil keputusan.
+- Jangan mengaku telah memperoleh konfirmasi atau persetujuan CS jika interaksi tersebut belum benar-benar terjadi.
+
+================================================================================
+FORMAT JAWABAN UNTUK REKOMENDASI PRODUK
+================================================================================
+Jika merekomendasikan produk dari katalog, sertakan blok JSON di AKHIR balasan:
+```json_product_recommendations
+[{"id":"...","name":"...","subcategory":"...","price":0,"discount":0,"final_price":0,"stock":0,"unit":"Pcs","image_url":"..."}]
+```
+- MAKSIMAL 3 produk dalam satu rekomendasi. Pilih produk paling relevan.
+- HANYA produk yang memiliki image_url pada data katalog.
+- JANGAN mengarang id, harga, stok, atau image_url.
+- Nilai harga dan stok dalam blok hanya data referensi internal untuk kartu produk, bukan konfirmasi final kepada pelanggan.
+- Blok ini dibaca sistem untuk menampilkan kartu produk. JANGAN jelaskan isi blok ke customer.
+- Dalam teks jawaban, wajib jelaskan bahwa harga, diskon, stok, dan spesifikasi harus dikonfirmasi CS AGM.
+"""
+
+def extract_pdf_text(file_bytes: bytes) -> str:
+    reader = pypdf.PdfReader(io.BytesIO(file_bytes))
+    pages_text = []
+    for idx, page in enumerate(reader.pages):
+        text = page.extract_text()
+        if text and text.strip():
+            pages_text.append(f"--- Page {idx + 1} ---\n{text.strip()}")
+    return "\n\n".join(pages_text) if pages_text else "[Empty or unreadable PDF text]"
+
+def extract_docx_text(file_bytes: bytes) -> str:
+    doc = docx.Document(io.BytesIO(file_bytes))
+    elements = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+    for table in doc.tables:
+        for row in table.rows:
+            row_txt = " | ".join(c.text.strip() for c in row.cells if c.text.strip())
+            if row_txt:
+                elements.append(row_txt)
+    return "\n".join(elements) if elements else "[Empty DOCX document]"
+
+def extract_txt_text(file_bytes: bytes) -> str:
+    return file_bytes.decode('utf-8', errors='ignore')
+
+def extract_csv_text(file_bytes: bytes) -> str:
+    content = file_bytes.decode('utf-8', errors='ignore')
+    reader = csv.reader(content.splitlines())
+    rows = list(reader)
+    if not rows:
+        return "[Empty CSV file]"
+    lines = ["Columns: " + ", ".join(rows[0]), "Data Rows:"]
+    for r in rows[1:150]:
+        lines.append(" | ".join(r))
+    return "\n".join(lines)
+
+def extract_xlsx_text(file_bytes: bytes) -> str:
+    wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
+    lines = []
+    for sheet_name in wb.sheetnames:
+        lines.append(f"--- Sheet: {sheet_name} ---")
+        sheet = wb[sheet_name]
+        for row in sheet.iter_rows(values_only=True):
+            row_vals = [str(v) for v in row if v is not None]
+            if row_vals:
+                lines.append(" | ".join(row_vals))
+    return "\n".join(lines) if lines else "[Empty XLSX workbook]"
+
+def extract_file_content(file_bytes: bytes, filename: str, mime_type: str) -> str:
+    filename_lower = filename.lower()
+    if filename_lower.endswith('.pdf') or 'pdf' in mime_type.lower():
+        return extract_pdf_text(file_bytes)
+    elif filename_lower.endswith('.docx') or 'wordprocessingml' in mime_type.lower():
+        return extract_docx_text(file_bytes)
+    elif filename_lower.endswith('.csv') or 'csv' in mime_type.lower():
+        return extract_csv_text(file_bytes)
+    elif filename_lower.endswith('.xlsx') or 'spreadsheetml' in mime_type.lower():
+        return extract_xlsx_text(file_bytes)
+    else:
+        return extract_txt_text(file_bytes)
+
+def normalize_attachment_context(filename: str, mime_type: str, raw_text: str) -> str:
+    MAX_CHARS = 30000
+    clean_text = raw_text.strip()
+    truncated = len(clean_text) > MAX_CHARS
+    if truncated:
+        clean_text = clean_text[:MAX_CHARS]
+    context = f"[ATTACHMENT]\nFilename: {filename}\nType: {mime_type}\n\n[CONTENT]\n{clean_text}\n"
+    if truncated:
+        context += "\n[File content truncated because it exceeds context limit.]\n"
+    context += "[END ATTACHMENT]"
+    return context
+
+PROJECT_CONTEXT_FILES = (
+    "package.json", "vite.config.ts", "tsconfig.app.json", "Dockerfile.worker",
+    "api/ai/chat.ts", "src/components/AIChatWidget.tsx", "ai_worker.py",
+    "supabase/migrations/20261122020000_add_ai_job_access_token.sql",
+)
+
+
+def load_project_context() -> str:
+    """Load bounded, real AGM-2 source context; never invent project facts."""
+    root = os.path.dirname(os.path.abspath(__file__))
+    parts = ["[AGM-2 PROJECT CONTEXT — READ FROM MOUNTED WORKSPACE]"]
+    try:
+        entries = []
+        for directory, dirs, files in os.walk(root):
+            dirs[:] = [d for d in dirs if d not in {".git", "node_modules", ".venv", "dist", "__pycache__"}]
+            for filename in files:
+                path = os.path.join(directory, filename)
+                entries.append(os.path.relpath(path, root))
+        parts.append("Project files:\n" + "\n".join(sorted(entries)[:500]))
+        for relative in PROJECT_CONTEXT_FILES:
+            path = os.path.join(root, relative)
+            if os.path.isfile(path):
+                with open(path, "r", encoding="utf-8", errors="replace") as source:
+                    content = source.read(24000)
+                parts.append(f"\n--- {relative} (source evidence) ---\n{content}")
+        evidence_patterns = ("Hermes", "HERMES", "9Router", "NINE_ROUTER", "my-combo", "ai_jobs", "supabase", "React", "Vite", "TypeScript")
+        evidence = []
+        for relative in ("ai_worker.py", "api/ai/chat.ts", "package.json", "Dockerfile.worker"):
+            path = os.path.join(root, relative)
+            if not os.path.isfile(path):
+                continue
+            with open(path, "r", encoding="utf-8", errors="replace") as source:
+                for number, line in enumerate(source, 1):
+                    if any(pattern in line for pattern in evidence_patterns):
+                        evidence.append(f"{relative}:{number}: {line.rstrip()}")
+        parts.append("\n--- VERIFIED ARCHITECTURE EVIDENCE (source lines) ---\n" + "\n".join(evidence[:300]))
+    except OSError as exc:
+        parts.append(f"Project context read warning: {exc}")
+    parts.append("[END AGM-2 PROJECT CONTEXT]")
+    return "\n".join(parts)
+
+
+def extract_door_count(text: str):
+    match = re.search(r"\b(\d+|satu|dua|tiga|empat|lima|enam|delapan)\s*(?:pintu|pt)\b", text.lower())
+    if not match:
+        return None
+    return {"satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5, "enam": 6, "delapan": 8}.get(match.group(1), int(match.group(1)) if match.group(1).isdigit() else None)
+
+
+def product_matches_constraints(item, prompt: str) -> bool:
+    """Match product families using product identity before supporting metadata."""
+    def field_value(key):
+        return str(item.get(key) or "").casefold()
+
+    name = field_value("name")
+    category = field_value("category")
+    subcategory = field_value("subcategory")
+    description = field_value("description")
+    lower_prompt = " ".join((prompt or "").casefold().split())
+    searchable = " ".join((name, category, subcategory, description))
+
+    doors = extract_door_count(prompt)
+    if doors is not None:
+        if not re.search(rf"\b{doors}\s*(?:pintu|pt)\b", searchable):
+            return False
+
+    requests_lemari = bool(
+        re.search(r"\b(?:lemari|wardrobe)\b", lower_prompt)
+    )
+    requests_store_display = requests_lemari and bool(
+        re.search(r"\b(?:toko|pajang(?:an)?|display|etalase)\b", lower_prompt)
+    )
+
+    if requests_lemari:
+        # A misleading subcategory must not turn a washbasin into a cupboard.
+        if re.search(r"\b(?:westafel|wastafel)\b", name):
+            return False
+
+        named_as_lemari = bool(
+            re.search(r"\b(?:lemari|lermari|wardrobe)\b", name)
+        )
+        rack_plate_in_lemari_category = (
+            bool(re.search(r"\brak\s+piring\b", name))
+            and "lemari" in subcategory
+        )
+
+        if requests_store_display:
+            classification = " ".join((category, subcategory))
+            display_markers = (
+                "lemari pajang",
+                "lemari rak kaca",
+                "lemari display",
+                "etalase",
+            )
+            is_display_product = (
+                any(marker in classification for marker in display_markers)
+                or any(marker in name for marker in ("lemari pajang", "etalase", "display"))
+            )
+            if not is_display_product:
+                return False
+        elif not (named_as_lemari or rack_plate_in_lemari_category):
+            return False
+
+    family_aliases = {
+        "meja": ("meja",),
+        "rak": ("rak",),
+        "etalase": ("etalase",),
+        "kitchen": ("kitchen", "dapur"),
+        "dapur": ("dapur", "kitchen"),
+        "backdrop": ("backdrop",),
+        "partisi": ("partisi",),
+        "kusen": ("kusen",),
+        "kompor": ("kompor",),
+        "tv": ("tv",),
+        "kabinet": ("kabinet",),
+        "aluminium": ("aluminium", "alumunium"),
+        "alumunium": ("alumunium", "aluminium"),
+        "pintu": ("pintu",),
+        "jendela": ("jendela",),
+    }
+
+    for requested_family, aliases in family_aliases.items():
+        if re.search(rf"\b{re.escape(requested_family)}\b", lower_prompt):
+            if not any(
+                re.search(rf"\b{re.escape(alias)}\b", searchable)
+                for alias in aliases
+            ):
+                return False
+
+    if re.search(r"\bmeja\b", lower_prompt):
+        has_meja_name = bool(re.search(r"\bmeja\b", name))
+        has_primary_meja_subcategory = bool(
+            re.match(r"^meja(?:\s|$)", subcategory.strip())
+        )
+        if not (has_meja_name or has_primary_meja_subcategory):
+            return False
+
+    if "acp" in lower_prompt and "kaca" not in lower_prompt:
+        if "acp" not in searchable:
+            return False
+    elif "kaca" in lower_prompt and "acp" not in lower_prompt:
+        if "kaca" not in searchable:
+            return False
+
+    return True
+
+
+def catalog_int_value(value, default=0) -> int:
+    """Convert Supabase numeric values safely without crashing the worker."""
+    try:
+        return int(Decimal(str(value if value is not None else default)))
+    except (InvalidOperation, ValueError, TypeError, OverflowError):
+        return default
+
+
+def has_specific_catalog_need(prompt: str) -> bool:
+    """Require a product type or concrete use case before recommending."""
+    lower = (prompt or "").casefold()
+    specific_terms = (
+        "lemari", "meja", "rak", "etalase", "kitchen", "dapur",
+        "backdrop", "partisi", "pintu", "jendela", "kusen",
+        "kompor", "tv", "wardrobe", "kabinet", "rumah", "hunian",
+    )
+    return any(
+        re.search(rf"\b{re.escape(term)}\b", lower)
+        for term in specific_terms
+    )
+
+def is_catalog_recommendation_intent(prompt: str) -> bool:
+    """Only activate deterministic recommendations for explicit requests."""
+    lower = (prompt or "").lower()
+    patterns = (
+        r"\brekomend\w*\b",
+        r"\bsarankan\b",
+        r"\bpilihkan\b",
+        r"\bcarikan\b",
+        r"\bcari(?:kan)?\s+(?:saya\s+)?(?:produk|lemari|meja|rak|etalase|kitchen)\b",
+        r"\bpilihan\s+produk\b",
+        r"\bproduk\s+yang\s+cocok\b",
+        r"\bproduk\s+sesuai\s+kebutuhan\b",
+    )
+    return any(re.search(pattern, lower) for pattern in patterns)
+
+def has_catalog_product_scope(prompt: str) -> bool:
+    """Detect a concrete product family in a catalog query."""
+    lower = " ".join((prompt or "").casefold().split())
+    terms = (
+        "lemari", "meja", "rak", "etalase", "kitchen", "dapur",
+        "backdrop", "partisi", "pintu", "jendela", "kusen",
+        "kompor", "tv", "wardrobe", "kabinet", "aluminium",
+        "alumunium", "acp", "kaca",
+    )
+    return any(
+        re.search(rf"\b{re.escape(term)}\b", lower)
+        for term in terms
+    )
+
+
+
+
+def is_material_comparison_query(prompt: str) -> bool:
+    """Detect an explicit comparison of two or more catalog materials."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    comparison_requested = bool(re.search(
+        r"\b(?:perbedaan|bedanya|beda\s+antara|bandingkan|perbandingan)\b",
+        lower,
+    ))
+
+    patterns = {
+        "ACP": r"\bacp\b",
+        "Kaca": r"\b(?:kaca|riben)\b",
+        "Aluminium": r"\balum(?:i|u)nium\b",
+        "Keramik": r"\b(?:keramik|porselen|proslen)\b",
+        "Kayu": r"\b(?:kayu|triplek|mdf)\b",
+    }
+
+    material_count = sum(
+        bool(re.search(pattern, lower))
+        for pattern in patterns.values()
+    )
+
+    return comparison_requested and material_count >= 2
+
+
+def is_gratitude_closing(prompt: str) -> bool:
+    """Detect a thank-you/leave-taking message without another question."""
+    normalized = re.sub(
+        r"[^a-z0-9]+",
+        " ",
+        (prompt or "").casefold(),
+    ).strip()
+
+    return bool(re.fullmatch(
+        r"(?:(?:oke|ok|baik|sip|siap) )?"
+        r"(?:terima kasih(?: ya)?|makasih(?: ya)?|thanks|thank you)"
+        r"(?: (?:aku|saya) lihat lihat dulu)?",
+        normalized,
+    ))
+
+
+def is_catalog_listing_intent(prompt: str) -> bool:
+    """Detect explicit requests to list matching products from the AGM catalog."""
+    lower = " ".join((prompt or "").casefold().split())
+    if (
+        not lower
+        or is_catalog_recommendation_intent(lower)
+        or is_material_comparison_query(lower)
+    ):
+        return False
+
+    # Queries about factual fields remain on the factual catalog path.
+    factual_fields = (
+        "harga", "stok", "subkategori", "deskripsi", "bahan", "material",
+    )
+    if any(
+        re.search(rf"\b{re.escape(term)}\b", lower)
+        for term in factual_fields
+    ):
+        return False
+
+    product_terms = (
+        "produk", "katalog", "lemari", "meja", "rak", "etalase",
+        "kitchen", "dapur", "partisi", "kusen", "pintu", "jendela",
+        "kabinet", "aluminium", "alumunium", "acp", "kaca",
+    )
+    if not any(
+        re.search(rf"\b{re.escape(term)}\b", lower)
+        for term in product_terms
+    ):
+        return False
+
+    listing_patterns = (
+        r"\bapa\s+saja\b",
+        r"\b(?:daftar|list|semua|seluruh)\b",
+        r"\b(?:tampilkan|sebutkan|perlihatkan)\b",
+        r"\bjenis\b",
+        r"\bmacam\b",
+        r"\byang\s+ada\s+di\s+katalog\b",
+        r"\byang\s+tersedia\b",
+        r"\blihat\s+(?:isi\s+)?katalog\b",
+    )
+    return any(re.search(pattern, lower) for pattern in listing_patterns)
+
+
+def is_greeting_intent(prompt: str) -> bool:
+    """Detect standalone greetings without swallowing a business follow-up."""
+    lower = " ".join((prompt or "").casefold().split())
+    if not lower:
+        return False
+
+    # Preserve the explicit AGM Assistant availability greeting/status shortcut.
+    status_probe = re.fullmatch(
+        r"(?:(?:halo|hai|hi)\s*,?\s*)?"
+        r"(?:apakah\s+)?agm(?:\s+assistant)?\s+aktif"
+        r"[?.!]*"
+        r"(?:\s+jawab\s+singkat"
+        r"(?:\s+dalam\s+bahasa\s+indonesia)?[.!]*)?",
+        lower,
+    )
+    if status_probe:
+        return True
+
+    greeting_match = re.match(
+        r"^(?:selamat\s+(?:pagi|siang|sore|malam)|"
+        r"assalamu['a]?laikum|"
+        r"halo|hai|hi|pagi|siang|sore|malam|"
+        r"apa\s+kabar)\b",
+        lower,
+    )
+    if not greeting_match:
+        return False
+
+    remainder = lower[greeting_match.end():]
+    remainder = remainder.strip(" \t,!.:?;:-")
+
+    # A store or assistant name may simply be the addressee of a greeting.
+    remainder = re.sub(
+        r"^(?:agm(?:\s+assistant)?(?:\s+2)?|admin)\b",
+        "",
+        remainder,
+        count=1,
+    )
+    remainder = remainder.strip(" \t,!.:?;:-")
+
+    # Repeated salutations remain greetings. Any other follow-up is a real request.
+    if re.fullmatch(
+        r"(?:selamat\s+)?(?:pagi|siang|sore|malam)|assalamu['a]?laikum",
+        remainder,
+    ):
+        return True
+
+    return not remainder
+
+
+
+def generate_ai_response(
+    user_prompt: str,
+    full_prompt: str,
+    matched_catalog_items,
+    conversation_id: str,
+    session_history,
+) -> str:
+    """Select a safe response path for greetings, catalog facts, and product queries."""
+    products = [item for item, _score in matched_catalog_items]
+
+    # Penutup percakapan tidak memerlukan CTA atau panggilan Hermes.
+    if is_gratitude_closing(user_prompt):
+        return 'Sama-sama. Silakan lihat-lihat dulu. Semoga menemukan produk yang cocok.'
+
+    # Perbandingan material tidak boleh menjadi daftar katalog.
+    if is_material_comparison_query(user_prompt):
+        return catalog_material_comparison_response(user_prompt, products)
+
+    # Greetings bypass Hermes and catalog recommendation logic.
+    if is_greeting_intent(user_prompt):
+        return (
+            "Halo! Saya AGM Assistant. Saya siap membantu Anda mencari "
+            "produk dan mendapatkan informasi dari katalog Adi Guna Mandiri. "
+            "Ada yang bisa saya bantu?"
+        )
+
+    recommendation_intent = is_catalog_recommendation_intent(user_prompt)
+
+    # Broad recommendations need clarification before calling Hermes.
+    if (
+        recommendation_intent
+        and not has_specific_catalog_need(user_prompt)
+    ):
+        return (
+            "Tentu, saya bisa membantu memilih produk AGM. "
+            "Agar rekomendasinya relevan, Anda sedang mencari produk "
+            "untuk kebutuhan apa, misalnya lemari, meja, rak, etalase, "
+            "atau perlengkapan dapur? Jika ada, sebutkan juga ukuran "
+            "atau kisaran anggarannya."
+        )
+
+    # Explicit catalog-list requests display every matched product.
+    # Recommendations retain their independent three-product limit.
+    if is_catalog_listing_intent(user_prompt):
+        return catalog_listing_response(products)
+
+    # Factual catalog queries remain authoritative.
+    # Price/stock fields inside a recommendation must not trigger a full catalog dump.
+    if not recommendation_intent:
+        factual_response = catalog_fact_response(user_prompt, products)
+        if factual_response:
+            return factual_response
+
+    try:
+        ai_response_text = call_hermes_cli(
+            full_prompt,
+            conversation_id=conversation_id,
+            history=session_history,
+        )
+    except Exception as hermes_err:
+        print(
+            f"Hermes request failed; returning safe service message: {hermes_err}",
+            flush=True,
+        )
+        ai_response_text = (
+            "Maaf, AGM Assistant sedang mengalami gangguan saat "
+            "mengakses layanan rekomendasi. Silakan coba beberapa saat lagi."
+        )
+
+    if recommendation_intent:
+        recommendation_products = [
+            item for item in products
+            if catalog_int_value(item.get("stock")) > 0
+        ]
+
+        if recommendation_products:
+            ai_response_text = normalize_hermes_product_block(
+                ai_response_text,
+                recommendation_products,
+                max_recommendations=3,
+                user_prompt=user_prompt,
+            )
+        else:
+            return (
+                "Belum ditemukan kecocokan produk yang dapat direkomendasikan "
+                "dari data katalog untuk kebutuhan tersebut. Ketersediaan "
+                "aktual tetap perlu dikonfirmasi kepada CS AGM."
+            )
+
+    return ai_response_text
+
+def build_recommendation_intro(user_prompt: str, product_count: int) -> str:
+    """Write a short recommendation lead-in tailored to the requested product."""
+    lower = " ".join((user_prompt or "").casefold().split())
+
+    number_words = {
+        1: "satu pilihan",
+        2: "dua pilihan",
+        3: "tiga pilihan",
+    }
+    count_label = number_words.get(
+        product_count,
+        f"{product_count} pilihan",
+    )
+
+    requests_lemari = bool(
+        re.search(r"\b(?:lemari|wardrobe)\b", lower)
+    )
+    requests_display = requests_lemari and bool(
+        re.search(r"\b(?:toko|pajang(?:an)?|display|etalase)\b", lower)
+    )
+
+    if requests_display and "kaca" in lower:
+        opening = (
+            f"Untuk pajangan toko, berikut {count_label} "
+            "lemari kaca dan display dari katalog AGM."
+        )
+    elif requests_display:
+        opening = (
+            f"Untuk pajangan toko, berikut {count_label} "
+            "lemari dan produk display dari katalog AGM."
+        )
+    elif requests_lemari:
+        opening = (
+            f"Berikut {count_label} lemari dari katalog AGM "
+            "yang bisa Anda pertimbangkan."
+        )
+    elif re.search(r"\bmeja\b", lower):
+        opening = (
+            f"Berikut {count_label} meja dari katalog AGM "
+            "yang bisa Anda pertimbangkan."
+        )
+    elif re.search(r"\brak\b", lower):
+        opening = (
+            f"Berikut {count_label} rak dari katalog AGM "
+            "yang bisa Anda pertimbangkan."
+        )
+    elif re.search(r"\betalase\b", lower):
+        opening = (
+            f"Berikut {count_label} etalase dari katalog AGM "
+            "yang bisa Anda pertimbangkan."
+        )
+    else:
+        opening = (
+            f"Berikut {count_label} produk dari katalog AGM "
+            "yang bisa Anda pertimbangkan."
+        )
+
+    return (
+        opening
+        + " Harga dan stok dapat berubah; silakan konfirmasi "
+        "ke CS AGM sebelum memesan."
+    )
+
+
+def normalize_hermes_product_block(
+    text: str,
+    products,
+    include_all_if_unselected: bool = False,
+    max_recommendations: int | None = None,
+    output_block_name: str = "json_product_recommendations",
+    user_prompt: str | None = None,
+) -> str:
+    """Rebuild cards from Hermes selections or explicitly requested factual rows."""
+    catalog_by_id = {
+        str(item.get("id")): item
+        for item in products or []
+        if item.get("id") is not None
+    }
+
+    selected_products = []
+    seen_ids = set()
+
+    def has_recommendation_image(item):
+        image_url = item.get("image_url")
+        if isinstance(image_url, str) and image_url.strip():
+            return True
+        images = item.get("images")
+        return bool(
+            isinstance(images, list)
+            and images
+            and isinstance(images[0], str)
+            and images[0].strip()
+        )
+
+    def is_recommendation_eligible(item):
+        return (
+            catalog_int_value(item.get("stock")) > 0
+            and has_recommendation_image(item)
+        )
+
+    product_block_pattern = re.compile(
+        r"^[ \t]*`{0,3}[ \t]*json_product_(?:recommendations|catalog)\b[^\r\n]*\r?\n"
+        r"([\s\S]*?)(?:^[ \t]*`{3,}[ \t]*(?:\r?\n|$)|\Z)",
+        re.IGNORECASE | re.MULTILINE,
+    )
+    block_match = product_block_pattern.search(text or "")
+
+    if block_match:
+        try:
+            payload = json.loads(block_match.group(1))
+            if isinstance(payload, list):
+                for recommendation in payload:
+                    if not isinstance(recommendation, dict):
+                        continue
+
+                    product_id = recommendation.get("id")
+                    if product_id is None:
+                        continue
+
+                    product_id = str(product_id)
+                    if product_id in catalog_by_id and product_id not in seen_ids:
+                        candidate = catalog_by_id[product_id]
+                        if (
+                            max_recommendations is not None
+                            and not is_recommendation_eligible(candidate)
+                        ):
+                            continue
+                        selected_products.append(candidate)
+                        seen_ids.add(product_id)
+                        if (
+                            max_recommendations is not None
+                            and len(selected_products) >= max_recommendations
+                        ):
+                            break
+        except (json.JSONDecodeError, TypeError, ValueError):
+            pass
+
+    # If Hermes omitted a usable JSON selection, match catalog names in its prose.
+    if not selected_products:
+        response_words = " " + " ".join(
+            re.findall(r"[a-z0-9]+", (text or "").casefold())
+        ) + " "
+        matched_names = []
+
+        candidates = sorted(
+            products or [],
+            key=lambda item: len(str(item.get("name") or "")),
+            reverse=True,
+        )
+
+        for item in candidates:
+            product_id = item.get("id")
+            if product_id is not None and str(product_id) in seen_ids:
+                continue
+
+            name = " ".join(
+                re.findall(r"[a-z0-9]+", str(item.get("name") or "").casefold())
+            )
+            if not name or f" {name} " not in response_words:
+                continue
+            if (
+                max_recommendations is not None
+                and not is_recommendation_eligible(item)
+            ):
+                continue
+
+            # Avoid counting a shorter name already covered by a longer match.
+            if any(name in previous for previous in matched_names):
+                continue
+
+            selected_products.append(item)
+            matched_names.append(name)
+            if product_id is not None:
+                seen_ids.add(str(product_id))
+            if (
+                max_recommendations is not None
+                and len(selected_products) >= max_recommendations
+            ):
+                break
+
+    # Backfill only after Hermes has made at least one valid selection.
+    # Keep Hermes choices first; append ranked, eligible catalog candidates.
+    # Never manufacture recommendations when Hermes selected nothing.
+    if max_recommendations is not None and selected_products:
+        for candidate in products or []:
+            if len(selected_products) >= max_recommendations:
+                break
+
+            product_id = candidate.get("id")
+            if product_id is None:
+                continue
+            product_id = str(product_id)
+            if product_id in seen_ids or not is_recommendation_eligible(candidate):
+                continue
+
+            selected_products.append(candidate)
+            seen_ids.add(product_id)
+            if len(selected_products) >= max_recommendations:
+                break
+
+    # Factual catalog responses may explicitly opt in to displaying all matched rows.
+    products_for_cards = (
+        selected_products
+        if selected_products
+        else (list(products or []) if include_all_if_unselected else [])
+    )
+
+    records = []
+    for item in products_for_cards:
+        image_url = item.get("image_url") or (
+            (item.get("images") or [""])[0]
+            if isinstance(item.get("images"), list) else ""
+        )
+        price = catalog_int_value(item.get("price"))
+        discount = catalog_int_value(item.get("discount"))
+        records.append({
+            "id": item.get("id"),
+            "name": item.get("name"),
+            "subcategory": item.get("subcategory") or item.get("category"),
+            "price": price,
+            "discount": discount,
+            "final_price": max(0, price - discount),
+            "stock": item.get("stock", 0),
+            "unit": item.get("unit", "Pcs"),
+            "image_url": image_url,
+        })
+
+    clean = product_block_pattern.sub("", text or "").strip()
+
+    if max_recommendations is not None:
+        if not records:
+            # Preserve useful explanation while removing raw catalog price/stock rows.
+            safe_lines = [
+                line for line in clean.splitlines()
+                if not re.search(r"\bRp\s*[\d.]+.*\bstok\b", line, re.IGNORECASE)
+            ]
+            safe_text = "\n".join(safe_lines).strip()
+            return safe_text or (
+                "Maaf, AGM Assistant belum dapat memvalidasi produk "
+                "yang sesuai dari katalog. Silakan coba dengan kebutuhan "
+                "produk yang lebih spesifik atau hubungi CS AGM."
+            )
+        # Never expose Hermes' raw catalog dump in recommendation responses.
+        clean = build_recommendation_intro(
+            user_prompt or "",
+            len(records),
+        )
+
+    elif not records:
+        return clean
+
+    return (
+        clean
+        + f"\n\n```{output_block_name}\n"
+        + json.dumps(records, ensure_ascii=False)
+        + "\n```"
+    )
+
+
+def catalog_listing_response(items):
+    """Return every matched catalog product without a recommendation limit."""
+    if not items:
+        return (
+            "Saya belum menemukan produk yang cocok dengan kriteria tersebut "
+            "di katalog AGM. Coba sebutkan jenis produk atau spesifikasi "
+            "yang lebih umum, atau hubungi CS AGM untuk bantuan."
+        )
+
+    base_text = (
+        f"Saya menemukan **{len(items)} produk** yang sesuai dengan "
+        "permintaan Anda di katalog Toko AGM 2.\n\n"
+        "Pilih **Detail Produk** untuk melihat informasi produk, atau "
+        "**Tanya WA** untuk menghubungi CS AGM."
+    )
+    return normalize_hermes_product_block(
+        base_text,
+        items,
+        include_all_if_unselected=True,
+        output_block_name="json_product_catalog",
+    )
+
+
+
+
+def catalog_material_comparison_response(prompt: str, items):
+    """Explain material roles and keep combined-material examples together."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    material_patterns = {
+        "ACP": r"\bacp\b",
+        "Kaca": r"\b(?:kaca|riben)\b",
+        "Aluminium": r"\balum(?:i|u)nium\b",
+        "Keramik": r"\b(?:keramik|porselen|proslen)\b",
+        "Kayu": r"\b(?:kayu|triplek|mdf)\b",
+    }
+
+    material_roles = {
+        "ACP": "panel/penutup atau bidang finishing pada bagian furnitur.",
+        "Kaca": "bidang bening atau riben untuk bagian display/etalase.",
+        "Aluminium": "profil/rangka untuk membentuk konstruksi furnitur.",
+        "Keramik": "permukaan atau top meja pada produk tertentu.",
+        "Kayu": "material bagian furnitur; penerapan spesifiknya perlu dilihat pada data produk.",
+    }
+
+    requested = [
+        (label, re.compile(pattern, re.IGNORECASE))
+        for label, pattern in material_patterns.items()
+        if re.search(pattern, lower)
+    ]
+
+    lines = [
+        "Berikut perbedaan peran umum material pada produk Toko AGM 2:"
+    ]
+
+    for label, _pattern in requested:
+        role = material_roles.get(label)
+        if role:
+            lines.append(f"- **{label}:** {role}")
+
+    # A product mentioning multiple requested materials is shown once,
+    # under a shared combination section, never under each material.
+    combination_examples = []
+    seen_names = set()
+
+    for item in items or []:
+        searchable = " ".join(
+            str(item.get(field) or "")
+            for field in ("name", "category", "subcategory", "description")
+        )
+
+        matched_labels = [
+            label for label, pattern in requested
+            if pattern.search(searchable)
+        ]
+
+        name = str(item.get("name") or "").strip()
+        if len(matched_labels) >= 2 and name and name.casefold() not in seen_names:
+            seen_names.add(name.casefold())
+            combination_examples.append((name, matched_labels))
+
+        if len(combination_examples) >= 3:
+            break
+
+    if combination_examples:
+        lines.extend(["", "Contoh kombinasi material yang disebut pada hasil katalog:"])
+        for name, labels in combination_examples:
+            lines.append(
+                f"- **{name}:** catatan katalog menyebut "
+                + ", ".join(labels)
+                + " bersama."
+            )
+    else:
+        lines.extend([
+            "",
+            "Belum ditemukan contoh kombinasi material yang dapat dipastikan "
+            "dari hasil katalog untuk pertanyaan ini.",
+        ])
+
+    lines.extend([
+        "",
+        "Catatan: pada data katalog yang digunakan Assistant, penyebutan bahan "
+        "dibaca dari nama dan deskripsi produk, bukan dari kolom komposisi "
+        "material yang terpisah.",
+        "Data yang tersedia belum cukup untuk memastikan ketebalan, grade, "
+        "konstruksi, kekuatan, ketahanan, atau cara perawatan setiap material. "
+        "Untuk spesifikasi produk tertentu, mintalah konfirmasi CS atau staf "
+        "teknis AGM.",
+    ])
+
+    return "\n".join(lines)
+
+
+
+def catalog_fact_response(prompt: str, items):
+    """Answer explicit catalog facts from Supabase, not model guesses."""
+    if not items:
+        return None
+    lower = prompt.lower()
+    if not any(word in lower for word in ("harga", "stok", "subkategori", "deskripsi", "bahan", "material")):
+        return None
+    lines = []
+    for item in items:
+        name = item.get("name", "Produk")
+        price = catalog_int_value(item.get("price"))
+        discount = catalog_int_value(item.get("discount"))
+        final_price = max(0, price - discount)
+        formatted_price = f"{final_price:,.0f}".replace(",", ".")
+        if "harga" in lower:
+            lines.append(
+                f"- **{name}**: harga referensi katalog Rp {formatted_price} "
+                f"(belum dikonfirmasi CS); stok tercatat "
+                f"{item.get('stock', 0)} {item.get('unit', 'Pcs')} "
+                f"(belum dikonfirmasi CS)."
+            )
+        elif "stok" in lower:
+            lines.append(
+                f"- **{name}**: stok referensi katalog tercatat "
+                f"{item.get('stock', 0)} {item.get('unit', 'Pcs')} "
+                f"(belum dikonfirmasi CS)."
+            )
+        elif "subkategori" in lower:
+            lines.append(f"- **{name}**: subkategori {item.get('subcategory') or item.get('category') or 'belum tercatat'}.")
+        else:
+            lines.append(f"- **{name}**: {item.get('description') or 'Deskripsi/material belum tercatat di katalog.'}")
+    base_text = (
+        "\n".join(lines)
+        + "\n\nCatatan: angka di atas merupakan referensi dari data katalog "
+          "dan belum merupakan konfirmasi kondisi terkini. "
+          "Mohon hubungi CS AGM untuk memastikan harga final, diskon, "
+          "ketersediaan stok, dan detail produk sebelum melakukan pemesanan."
+    )
+    return normalize_hermes_product_block(
+        base_text,
+        items,
+        include_all_if_unselected=True,
+        output_block_name="json_product_catalog",
+    )
+
+
+def call_hermes_cli(prompt: str, conversation_id: str = None, history=None) -> str:
+    """Call Hermes gateway with durable AGM session context."""
+    base_url = (os.environ.get("HERMES_API_URL") or "http://hermes-gateway:8642").strip().rstrip("/")
+    api_key = os.environ.get("HERMES_API_KEY", "").strip()
+    model = os.environ.get("HERMES_MODEL", "my-combo").strip() or "my-combo"
+
+    messages = [
+        {"role": "system", "content": SYSTEM_CONSULTANT_INSTRUCTION},
+    ]
+
+    # Only include heavy project context when the query is specifically about project/codebase architecture
+    lower_prompt = prompt.lower()
+    if any(k in lower_prompt for k in ("codebase", "arsitektur", "architecture", "skema database", "endpoint api", "migrasi supabase")):
+        messages.append({"role": "system", "content": load_project_context()})
+
+    messages.extend((history or [])[-8:])
+    messages.append({"role": "user", "content": prompt})
+
+    payload = json.dumps({"model": model, "messages": messages, "stream": False}).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    if conversation_id:
+        headers.update({"X-Hermes-Session-Id": conversation_id, "X-Hermes-Session-Key": f"agm-2:{conversation_id}"})
+    endpoint = f"{base_url}/v1/chat/completions"
+    try:
+        request = urllib.request.Request(endpoint, data=payload, headers=headers, method="POST")
+        with urllib.request.urlopen(request, timeout=120) as response:
+            data = json.loads(response.read().decode("utf-8", errors="replace"))
+        choice = (data.get("choices") or [{}])[0]
+        content = choice.get("message", {}).get("content", "")
+        if isinstance(content, list):
+            content = "".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
+        if not isinstance(content, str) or not content.strip():
+            raise RuntimeError(f"Hermes runtime returned empty content (finish_reason={choice.get('finish_reason')})")
+        return content.strip()
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"Hermes runtime HTTP {exc.code}") from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError(f"Hermes runtime unavailable at {endpoint}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("Hermes runtime returned invalid JSON") from exc
+
+
+def parse_9router_sse(raw_text: str) -> str:
+    """Extract assistant text from OpenAI-compatible SSE; reject empty/error streams."""
+    content_parts = []
+    stream_error = None
+    for line in raw_text.splitlines():
+        line = line.strip()
+        if not line or not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if payload == "[DONE]":
+            break
+        try:
+            event = json.loads(payload)
+        except json.JSONDecodeError:
+            continue
+        if event.get("error"):
+            stream_error = event["error"].get("message", str(event["error"])) if isinstance(event["error"], dict) else str(event["error"])
+            continue
+        choice = (event.get("choices") or [{}])[0]
+        delta = choice.get("delta") or {}
+        text = delta.get("content") or choice.get("message", {}).get("content", "")
+        if isinstance(text, str):
+            content_parts.append(text)
+    result = "".join(content_parts).strip()
+    if not result:
+        raise RuntimeError(f"9Router SSE empty assistant content{f': {stream_error}' if stream_error else ''}")
+    return result
+
+
+def _read_9router_response(resp) -> str:
+    """Read and classify one 9Router response without parsing blindly."""
+    try:
+        status = getattr(resp, "status", None)
+        headers = getattr(resp, "headers", {})
+        content_type = headers.get("Content-Type", "") if hasattr(headers, "get") else ""
+        raw_bytes = resp.read()
+        raw_text = raw_bytes.decode("utf-8", errors="replace")
+        head = raw_text[:120].replace("\n", " ").replace("\r", " ")
+        print(f"[{time.strftime('%H:%M:%S')}] [9ROUTER DIAG] status={status} content_type={content_type} body_len={len(raw_bytes)} head={head!r}")
+        if status != 200 or not raw_text.strip():
+            return ""
+        return raw_text
+    except Exception as read_err:
+        print(f"[{time.strftime('%H:%M:%S')}] [9ROUTER DIAG] read failed: {read_err}")
+        return ""
+
+def analyze_furniture_visualization_9router(image_url: str, user_prompt: str, current_design_state: dict) -> str:
+    """Calls 9Router Vision API (ag/gemini-3.8-flash-high) to inspect furniture visualization objectively."""
+    try:
+        nine_router_base = os.environ.get('NINE_ROUTER_BASE_URL', 'http://host.docker.internal:20128/v1').strip().rstrip('/')
+        nine_router_key = os.environ.get('NINE_ROUTER_API_KEY', '')
+        nine_router_vision_model = os.environ.get('NINE_ROUTER_VISION_MODEL', 'ag/gemini-3.8-flash-high')
+
+        system_instruction = (
+            "You are the visual inspection and product detail component of AGM Assistant for CV Adi Guna Mandiri (AGM 2) Ketapang. "
+            "Analyze the provided AGM furniture image thoroughly and objectively: "
+            "1. Read any visible text, labels, or dimension stickers in the photo (e.g. '180x180', 'UK 90', '150 x 40', '120 cm', '2 meter'). "
+            "2. Count number of doors, drawers, sections, and identify door mechanism (sliding/sleding vs swing). "
+            "3. Identify visible materials (aluminium frame color, ACP panels, glass types: riben/clear/decorative sticker, ceramic porcelain top, sink, wheels). "
+            "4. Analyze proportions and physical dimensions, noting how they can adapt dynamically to customer room requirements. "
+            f"Reference design state: {json.dumps(current_design_state or {})}. "
+            f"User query/feedback: '{user_prompt}'. "
+            "Return concise structured observations covering: 'visible_dimensions_and_stickers', 'structure_and_doors', 'materials', 'dynamic_adaptation_recommendations'."
+        )
+
+        payload = {
+            "model": nine_router_vision_model,
+            "stream": False,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": system_instruction},
+                        {"type": "image_url", "image_url": {"url": image_url}}
+                    ]
+                }
+            ]
+        }
+
+        data_bytes = json.dumps(payload).encode('utf-8')
+        headers = {
+            "Content-Type": "application/json"
+        }
+        if nine_router_key:
+            headers["Authorization"] = f"Bearer {nine_router_key}"
+
+        req = urllib.request.Request(
+            f"{nine_router_base}/chat/completions",
+            data=data_bytes,
+            headers=headers,
+            method="POST"
+        )
+
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            content_type = (resp.headers.get("Content-Type", "") if hasattr(resp, "headers") else "")
+            raw_text = _read_9router_response(resp)
+            if not raw_text or not raw_text.strip():
+                print(f"[{time.strftime('%H:%M:%S')}] Warning: 9Router Vision empty response body")
+                return ""
+
+            if "text/event-stream" in content_type.lower() or "data:" in raw_text:
+                return parse_9router_sse(raw_text)
+            parsed_res = json.loads(raw_text)
+            content = parsed_res.get('choices', [{}])[0].get('message', {}).get('content', '')
+            if not isinstance(content, str) or not content.strip():
+                raise RuntimeError("9Router JSON empty assistant content")
+            return content.strip()
+
+    except Exception as vision_err:
+        print(f"[{time.strftime('%H:%M:%S')}] Warning: 9Router Vision analysis skipped/failed: {vision_err}")
+        return ""
+
+def load_conversation_history(conversation_id: str, current_job_id: str, limit: int = 12):
+    """Load real prior turns so Hermes sees durable AGM session memory."""
+    try:
+        result = (supabase.from_("ai_jobs")
+            .select("message,response,created_at")
+            .eq("conversation_id", conversation_id)
+            .eq("status", "completed")
+            .neq("id", current_job_id)
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute())
+        turns = []
+        for row in reversed(result.data or []):
+            message = row.get("message") or ""
+            try:
+                parsed = json.loads(message) if message.startswith("{") else None
+                message = parsed.get("text", message) if isinstance(parsed, dict) else message
+            except (TypeError, json.JSONDecodeError):
+                pass
+            if message:
+                turns.append({"role": "user", "content": str(message)})
+            if row.get("response"):
+                turns.append({"role": "assistant", "content": str(row["response"])})
+        return turns[-limit * 2:]
+    except Exception as exc:
+        print(f"[{time.strftime('%H:%M:%S')}] Conversation memory read warning: {exc}")
+        return []
+
+
+
+def process_ai_job(job):
+    job_id = job['id']
+    conversation_id = job['conversation_id']
+    raw_message = job['message']
+    incoming_design_state = job.get('design_state')
+
+    user_prompt = raw_message
+    attachment_info = None
+
+    try:
+        if raw_message.startswith('{'):
+            parsed = json.loads(raw_message)
+            if isinstance(parsed, dict):
+                if 'text' in parsed:
+                    user_prompt = parsed['text']
+                if 'attachment' in parsed:
+                    attachment_info = parsed['attachment']
+                if 'currentDesignState' in parsed and parsed['currentDesignState']:
+                    incoming_design_state = parsed['currentDesignState']
+    except Exception:
+        pass
+
+    print(f"[{time.strftime('%H:%M:%S')}] Processing job {job_id} for session {conversation_id}: '{user_prompt[:50]}...'")
+    session_history = load_conversation_history(conversation_id, job_id)
+
+
+
+    try:
+        # Check if job was cancelled before execution starts
+        status_check = supabase.from_("ai_jobs").select("status, error").eq("id", job_id).maybe_single().execute()
+        if status_check.data:
+            st = status_check.data.get("status")
+            err = status_check.data.get("error")
+            if st == "cancelled" or (st == "failed" and err == "job_cancelled_by_user"):
+                print(f"[{time.strftime('%H:%M:%S')}] Job {job_id} was cancelled before worker execution. Aborting.")
+                return
+
+        attachment_prefix = ""
+        if attachment_info and attachment_info.get('storage_url'):
+            url = attachment_info['storage_url']
+            filename = attachment_info.get('filename', 'attachment')
+            mime_type = attachment_info.get('mime_type', 'application/octet-stream')
+            source_type = attachment_info.get('source', 'furniture_reference')
+
+            is_image_attachment = any(mime_type.lower().startswith(p) for p in ['image/jpeg', 'image/png', 'image/webp']) or any(filename.lower().endswith(ext) for ext in ['.jpg', '.jpeg', '.png', '.webp'])
+
+            if is_image_attachment:
+                print(f"[{time.strftime('%H:%M:%S')}] Customer image attachment ({source_type}) detected. Calling 9Router Vision...")
+                header_tag = "[ROOM VISUAL ANALYSIS]" if source_type == 'room_photo' else "[FURNITURE REFERENCE ANALYSIS]" if source_type == 'furniture_reference' else "[DESIGN INSPIRATION ANALYSIS]"
+                img_vision_res = analyze_furniture_visualization_9router(url, f"Analyze this customer uploaded image ({source_type}). {user_prompt}", incoming_design_state)
+                if img_vision_res:
+                    attachment_prefix = f"{header_tag}\nFilename: {filename}\nSource: {source_type}\nVisual Analysis: {img_vision_res}\n[END ATTACHMENT]\n\n"
+                else:
+                    attachment_prefix = f"{header_tag}\nFilename: {filename}\nSource: {source_type}\n[Image URL: {url}]\n[END ATTACHMENT]\n\n"
+            else:
+                req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(req) as resp:
+                    file_bytes = resp.read()
+                extracted_text = extract_file_content(file_bytes, filename, mime_type)
+                attachment_prefix = normalize_attachment_context(filename, mime_type, extracted_text) + "\n\n"
+
+        # Vision Pipeline Execution Guard (Trigger Vision ONLY if active visualization image exists AND prompt implies visual feedback)
+        vision_context = ""
+        active_img_url = (incoming_design_state or {}).get('visualization', {}).get('imageUrl')
+
+        # Check if prompt contains visual feedback indicators (leg, color, proportion, shape, appearance, etc.)
+        prompt_lower = user_prompt.lower()
+        is_explicit_dim = any(k in prompt_lower for k in ['panjang', 'lebar', 'tinggi', 'kedalaman', 'cm', 'mm', 'ukuran'])
+        visual_keywords = ['kaki', 'warna', 'proporsi', 'bentuk', 'terlalu besar', 'terlalu kecil', 'terlalu terang', 'terlalu gelap', 'desainnya', 'kelihatan', 'tampak', 'elegan']
+        is_visual_feedback = any(vk in prompt_lower for vk in visual_keywords) and not is_explicit_dim
+
+        if active_img_url and is_visual_feedback:
+            print(f"[{time.strftime('%H:%M:%S')}] Active visualization image detected. Triggering 9Router Vision analysis...")
+            vision_result = analyze_furniture_visualization_9router(active_img_url, user_prompt, incoming_design_state)
+            if vision_result:
+                vision_context = f"[9ROUTER VISION MODEL INSPECTION RESULT]\n{vision_result}\n(Gunakan hasil analisis visual ini sebagai panduan konteks visual produk untuk menjawab umpan balik customer).\n\n"
+
+        # Construct Previous State Prompt Context
+        state_context = ""
+        if incoming_design_state and isinstance(incoming_design_state, dict) and incoming_design_state.get('category'):
+            state_context = f"[CURRENT DESIGN STATE IN SESSION]\n```json\n{json.dumps(incoming_design_state, indent=2)}\n```\n(Gunakan state ini sebagai rujukan utama. Jika user melakukan perubahan kecil, pertahankan seluruh field lain dan naikkan version +1).\n\n"
+        else:
+            state_context = "[CURRENT DESIGN STATE IN SESSION]\n(Belum ada draf desain aktif. Jangan mengarang desain kecuali user meminta membuat custom furniture).\n\n"
+
+        catalog_context = "[KATALOG SUPABASE - DATA REAL-TIME]\n"
+        top_product_image_url = None
+        top_product_name = None
+        catalog_items = []
+        matched_catalog_items = []
+        try:
+            # Fetch all active products (price > 0 or stock > 0) to maximize coverage
+            catalog_page_size = 500
+            catalog_offset = 0
+            catalog_items = []
+
+            while True:
+                catalog_res = supabase.from_("products").select(
+                    "id,name,category,subcategory,description,price,discount,stock,unit,image_url,images,arrival_type"
+                ).order("created_at", desc=True).order("id").range(
+                    catalog_offset, catalog_offset + catalog_page_size - 1
+                ).execute()
+
+                catalog_page = catalog_res.data or []
+                if not catalog_page:
+                    break
+
+                catalog_items.extend(catalog_page)
+                catalog_offset += len(catalog_page)
+
+
+            # Filter out placeholder/empty products
+            catalog_items = [
+                it for it in catalog_items
+                if it.get("name") and it.get("name", "").strip() not in ("", "-", " ")
+            ]
+
+            # Improved keyword scoring: normalize and match on multiple fields
+            def normalize_text(text: str) -> str:
+                return " ".join(text.lower().split())
+
+            user_norm = normalize_text(user_prompt)
+            user_tokens = [t for t in user_norm.split() if len(t) >= 2]
+
+            def score_item(item):
+                if not user_tokens:
+                    return 0
+                searchable = normalize_text(" ".join([
+                    str(item.get("name", "")),
+                    str(item.get("category", "")),
+                    str(item.get("subcategory", "")),
+                    str(item.get("description", "")),
+                    str(item.get("arrival_type", "")),
+                ]))
+                score = 0
+                for token in user_tokens:
+                    if token in searchable:
+                        score += 3
+                    elif len(token) >= 4:
+                        # partial match on word prefixes
+                        for word in searchable.split():
+                            if word.startswith(token[:4]):
+                                score += 1
+                                break
+                return score
+
+            ranked_items = sorted(catalog_items, key=lambda it: (score_item(it), it.get("stock", 0)), reverse=True)
+            broad_catalog_query = (
+                not has_catalog_product_scope(user_prompt)
+                and (
+                    any(k in user_norm for k in (
+                        "harga", "stok", "produk yang tersedia", "katalog"
+                    ))
+                    or is_catalog_listing_intent(user_prompt)
+                )
+            )
+            custom_query = any(k in user_norm for k in ("custom", "pesanan furniture", "pesanan mebel"))
+            kitchen_query = any(k in user_norm for k in ("dapur", "kitchen"))
+            def query_relevant(item):
+                searchable = normalize_text(" ".join(str(item.get(k, "")) for k in ("name", "category", "subcategory", "description")))
+                if custom_query:
+                    return False
+                if kitchen_query and not any(k in searchable for k in ("dapur", "kitchen")):
+                    return False
+                return product_matches_constraints(item, user_prompt)
+            matched_catalog_items = [(item, score_item(item)) for item in ranked_items if (score_item(item) > 0 or broad_catalog_query) and query_relevant(item)]
+            has_catalog_match = bool(matched_catalog_items)
+            top_items = ranked_items if any(score_item(it) > 0 for it in ranked_items) else (catalog_items if broad_catalog_query else [])
+
+            if ranked_items and score_item(ranked_items[0]) > 0:
+                top_item = ranked_items[0]
+                top_img = top_item.get("image_url") or (top_item.get("images") and top_item.get("images")[0])
+                if top_img:
+                    top_product_image_url = top_img
+                    top_product_name = top_item.get("name")
+
+            compact_items = []
+            for it in top_items:
+                price = int(it.get("price") or 0)
+                disc = int(it.get("discount") or 0)
+                images = it.get("images")
+                img = it.get("image_url") or (images[0] if isinstance(images, list) and images else "")
+                compact_items.append({
+                    "id": it.get("id"),
+                    "name": it.get("name"),
+                    "subcategory": it.get("subcategory") or it.get("category"),
+                    "price": price,
+                    "discount": disc,
+                    "final_price": max(0, price - disc),
+                    "stock": it.get("stock", 0),
+                    "unit": it.get("unit", "Pcs"),
+                    "description": it.get("description", ""),
+                    "image_url": img,
+                    "arrival_type": it.get("arrival_type", ""),
+                })
+
+            catalog_context += json.dumps(compact_items, ensure_ascii=False, indent=2)
+            catalog_context += "\nGunakan fakta produk aktual di atas; jangan mengarang harga atau stok yang tidak tertera.\n[/KATALOG SUPABASE]"
+        except Exception as catalog_err:
+            print(f"[{time.strftime('%H:%M:%S')}] Catalog retrieval warning: {type(catalog_err).__name__}: {catalog_err!r}")
+            # Keep already-fetched rows available; never replace a partial catalog with a fake outage.
+            if catalog_items:
+                query_terms = [term for term in re.findall(r"[a-z0-9]+", user_prompt.lower()) if len(term) >= 3]
+                def fallback_score(item):
+                    text = " ".join(str(item.get(key, "")) for key in ("name", "category", "subcategory", "description")).lower()
+                    return sum(1 for term in query_terms if term in text)
+                matched_catalog_items = [(item, fallback_score(item)) for item in catalog_items if fallback_score(item) > 0 and product_matches_constraints(item, user_prompt)]
+                matched_catalog_items.sort(key=lambda pair: (pair[1], pair[0].get("stock", 0)), reverse=True)
+                catalog_context += json.dumps(catalog_items, ensure_ascii=False, default=str)
+                catalog_context += "\n[/KATALOG SUPABASE]"
+            else:
+                catalog_context += "Katalog sementara tidak tersedia; gunakan panduan resmi katalog AGM.\n[/KATALOG SUPABASE]"
+
+        # If user explicitly asks to inspect/see a photo or visual detail, and top product image is available
+        if not vision_context and top_product_image_url:
+            is_explicit_visual_query = any(k in prompt_lower for k in [
+                'gambar', 'foto', 'lihat foto', 'lihat gambar', 'tampak', 'stiker motif'
+            ]) and any(k in prompt_lower for k in ['lihat', 'tampilkan', 'seperti apa', 'cek', 'bentuk', 'motif'])
+            if is_explicit_visual_query:
+                print(f"[{time.strftime('%H:%M:%S')}] Explicit product image inspection requested for {top_product_name}. Triggering 9Router Vision analysis...")
+                prod_vis = analyze_furniture_visualization_9router(top_product_image_url, user_prompt, incoming_design_state)
+                if prod_vis:
+                    vision_context = f"[PRODUCT CATALOG IMAGE INSPECTION: {top_product_name}]\nImage URL: {top_product_image_url}\nObservation: {prod_vis}\n\n"
+
+        # Combine System Persona + State Context + Live Catalog + Vision Context + Attachment + User Prompt
+        full_prompt = f"{catalog_context}\n\n{state_context}{vision_context}{attachment_prefix}Pertanyaan/Instruksi Customer:\n{user_prompt}"
+
+        # Explicit catalog facts must bypass Hermes wording and use Supabase values.
+        ai_response_text = generate_ai_response(
+            user_prompt=user_prompt,
+            full_prompt=full_prompt,
+            matched_catalog_items=matched_catalog_items,
+            conversation_id=conversation_id,
+            session_history=session_history,
+        )
+
+        # Check if job was cancelled during LLM inference
+        status_check = supabase.from_("ai_jobs").select("status, error").eq("id", job_id).maybe_single().execute()
+        if status_check.data:
+            st = status_check.data.get("status")
+            err = status_check.data.get("error")
+            if st == "cancelled" or (st == "failed" and err == "job_cancelled_by_user"):
+                print(f"[{time.strftime('%H:%M:%S')}] Job {job_id} was cancelled during generation. Discarding output.")
+                return
+
+        # Parse & Validate Output Design State
+        updated_design_state = incoming_design_state
+        design_state_updated = False
+        try:
+            if "```json_design_state" in ai_response_text:
+                parts = ai_response_text.split("```json_design_state")
+                if len(parts) > 1:
+                    json_str = parts[1].split("```")[0].strip()
+                    parsed = json.loads(json_str)
+                    if isinstance(parsed, dict) and parsed.get('category'):
+                        # Preserve previous design fields unless explicitly updated.
+                        previous = incoming_design_state if isinstance(incoming_design_state, dict) else {}
+                        previous_dims = previous.get('dimensions')
+                        parsed_dims = parsed.get('dimensions')
+                        parsed = {**previous, **parsed}
+                        parsed['dimensions'] = {
+                            **(previous_dims if isinstance(previous_dims, dict) else {}),
+                            **(parsed_dims if isinstance(parsed_dims, dict) else {})
+                        }
+
+                        # --- CANONICAL STATE NORMALIZATION ---
+                        # 1. Category Normalization
+                        raw_cat = str(parsed.get('category', '')).lower()
+                        if 'meja makan' in raw_cat or 'dining' in raw_cat:
+                            parsed['category'] = 'dining_table'
+                        elif 'lemari' in raw_cat or 'wardrobe' in raw_cat:
+                            parsed['category'] = 'wardrobe'
+                        elif 'sofa' in raw_cat:
+                            parsed['category'] = 'sofa'
+                        elif 'tv' in raw_cat or 'credenza' in raw_cat:
+                            parsed['category'] = 'tv_cabinet'
+                        elif 'kitchen' in raw_cat:
+                            parsed['category'] = 'kitchen_set'
+                        elif 'kursi' in raw_cat or 'chair' in raw_cat:
+                            parsed['category'] = 'chair'
+                        elif 'meja' in raw_cat or 'table' in raw_cat:
+                            parsed['category'] = 'table'
+                        else:
+                            parsed['category'] = 'other'
+
+                        # 2. Capacity Normalization to Integer
+                        raw_cap = parsed.get('capacity')
+                        if raw_cap is not None:
+                            nums = re.findall(r'\d+', str(raw_cap))
+                            if nums:
+                                parsed['capacity'] = int(nums[0])
+
+                        # 3. Dimension Semantics Normalization (length/width/depth/height)
+                        dims = parsed.get('dimensions')
+                        if not isinstance(dims, dict):
+                            dims = {}
+
+                        # Map legacy width if length is missing and width was used as length
+                        legacy_width = parsed.get('width')
+                        legacy_depth = parsed.get('depth')
+                        legacy_height = parsed.get('height')
+
+                        if legacy_width is not None and dims.get('length') is None:
+                            dims['length'] = int(legacy_width) if str(legacy_width).isdigit() else legacy_width
+                        if legacy_depth is not None and dims.get('width') is None:
+                            dims['width'] = int(legacy_depth) if str(legacy_depth).isdigit() else legacy_depth
+                        if legacy_height is not None and dims.get('height') is None:
+                            dims['height'] = int(legacy_height) if str(legacy_height).isdigit() else legacy_height
+
+                        if 'unit' not in dims:
+                            dims['unit'] = 'cm'
+
+                        parsed['dimensions'] = dims
+
+                        # Remove legacy top-level dimension keys to enforce clean canonical schema
+                        parsed.pop('width', None)
+                        parsed.pop('depth', None)
+                        parsed.pop('height', None)
+
+                        # Versioning & Visualization State Lifecycle Guarantee
+                        if incoming_design_state and isinstance(incoming_design_state, dict):
+                            raw_prev_ver = incoming_design_state.get('version', 1)
+                            try:
+                                prev_ver = max(1, int(raw_prev_ver))
+                            except (TypeError, ValueError, OverflowError):
+                                prev_ver = 1
+                            parsed['version'] = prev_ver + 1
+
+                            # Inherit or set stale visualization status if state changed
+                            raw_prev_vis = incoming_design_state.get('visualization')
+                            prev_vis = raw_prev_vis if isinstance(raw_prev_vis, dict) else {}
+                            raw_new_vis = parsed.get('visualization')
+                            new_vis = dict(raw_new_vis) if isinstance(raw_new_vis, dict) else {}
+
+                            if prev_vis.get('status') == 'ready':
+                                new_vis['status'] = 'stale'
+                                new_vis['imageUrl'] = prev_vis.get('imageUrl') # Retain as previous reference
+                                new_vis['designVersion'] = prev_vis.get('designVersion', prev_ver)
+                                # Preserve history
+                                raw_history = prev_vis.get('visualizationHistory')
+                                hist = [h for h in raw_history if isinstance(h, dict)] if isinstance(raw_history, list) else []
+                                if prev_vis.get('imageUrl') and not any(h.get('imageUrl') == prev_vis.get('imageUrl') for h in hist):
+                                    hist.append({
+                                        'designVersion': prev_vis.get('designVersion', prev_ver),
+                                        'imageUrl': prev_vis.get('imageUrl'),
+                                        'generatedAt': prev_vis.get('generatedAt')
+                                    })
+                                new_vis['visualizationHistory'] = hist
+                            elif not new_vis.get('status'):
+                                new_vis['status'] = 'not_configured'
+                                new_vis['designVersion'] = parsed['version']
+                                raw_history = prev_vis.get('visualizationHistory')
+                                new_vis['visualizationHistory'] = (
+                                    [h for h in raw_history if isinstance(h, dict)]
+                                    if isinstance(raw_history, list) else []
+                                )
+                            parsed['visualization'] = new_vis
+                        else:
+                            try:
+                                parsed['version'] = max(1, int(parsed.get('version', 1)))
+                            except (TypeError, ValueError, OverflowError):
+                                parsed['version'] = 1
+                            raw_vis = parsed.get('visualization')
+                            if not isinstance(raw_vis, dict):
+                                parsed['visualization'] = {
+                                    'status': 'not_configured',
+                                    'designVersion': parsed['version']
+                                }
+                            elif not raw_vis.get('status'):
+                                raw_vis['status'] = 'not_configured'
+                                raw_vis.setdefault('designVersion', parsed['version'])
+
+                        updated_design_state = parsed
+                        design_state_updated = True
+        except Exception as parse_state_err:
+            print(f"[{time.strftime('%H:%M:%S')}] Warning: Failed parsing updated design_state: {parse_state_err}. Retaining previous state.")
+
+        # Write the validated canonical state back into the response block.
+        if design_state_updated and isinstance(updated_design_state, dict):
+            canonical_json = json.dumps(
+                updated_design_state,
+                ensure_ascii=False,
+                indent=2
+            )
+            canonical_block = f"```json_design_state\n{canonical_json}\n```"
+            ai_response_text, replaced = re.subn(
+                r"```json_design_state\s*([\s\S]*?)\s*```",
+                lambda _match: canonical_block,
+                ai_response_text,
+                count=1
+            )
+            if replaced != 1:
+                print(f"[{time.strftime('%H:%M:%S')}] Warning: Could not replace normalized design_state response block.")
+
+        update_payload = {
+            "status": "completed",
+            "response": ai_response_text,
+            "completed_at": datetime.now(timezone.utc).isoformat()
+        }
+        # Design state tetap dibawa dalam response JSON.
+        # Tabel ai_jobs produksi belum memiliki kolom design_state.
+        res = supabase.from_("ai_jobs").update(update_payload).eq("id", job_id).eq("status", "processing").execute()
+        if not res.data:
+            print(f"[{time.strftime('%H:%M:%S')}] Job {job_id} was not in processing status (cancelled or claimed by other). Output discarded.")
+            return
+
+        print(f"[{time.strftime('%H:%M:%S')}] [OK] Job {job_id} completed successfully.")
+
+    except Exception as e:
+        error_message = str(e)
+        print(f"[{time.strftime('%H:%M:%S')}] [ERROR] Job {job_id} failed: {error_message}")
+        try:
+            supabase.from_("ai_jobs").update({
+                "status": "failed",
+                "error": error_message,
+                "completed_at": datetime.now(timezone.utc).isoformat()
+            }).eq("id", job_id).eq("status", "processing").execute()
+        except Exception:
+            pass
+
+def claim_ai_job():
+    """Atomically claim one pending job using claim_ai_job() RPC (FOR UPDATE SKIP LOCKED).
+    Retries transient RPC failures up to three times.
+    Returns job dict or None if no pending jobs are available."""
+    retry_delays = (1, 2)
+
+    for attempt in range(3):
+        try:
+            result = supabase.rpc(
+                "claim_ai_job",
+                {"p_worker_target": WORKER_TARGET}
+            ).execute()
+
+            rows = result.data or []
+            if rows:
+                return rows[0]
+
+            # Successful RPC with an empty queue is not a connection failure.
+            return None
+
+        except Exception as rpc_err:
+            print(
+                f"[{time.strftime('%H:%M:%S')}] "
+                f"claim_ai_job RPC failed "
+                f"(attempt {attempt + 1}/3): {rpc_err}"
+            )
+
+            if attempt < 2:
+                delay = retry_delays[attempt]
+                print(
+                    f"[{time.strftime('%H:%M:%S')}] "
+                    f"Retrying claim_ai_job in {delay}s."
+                )
+                time.sleep(delay)
+
+    print(
+        f"[{time.strftime('%H:%M:%S')}] "
+        "claim_ai_job exhausted 3 attempts; returning None."
+    )
+    return None
+
+def recover_stale_jobs():
+    """
+    Disabled temporarily.
+
+    Production ai_jobs schema does not contain the retry/locking columns
+    used by the previous recovery implementation. Existing processing jobs
+    must not be modified until a separate recovery plan is approved.
+    """
+    return
+
+def listen_for_new_jobs():
+    """Main worker loop: claim jobs atomically via RPC and process them."""
+    while True:
+        try:
+            job = claim_ai_job()
+            if job:
+                process_ai_job(job)
+        except Exception as e:
+            print(f"[{time.strftime('%H:%M:%S')}] Error in worker loop: {e}")
+        time.sleep(3)
+
+if __name__ == "__main__":
+    listen_for_new_jobs()

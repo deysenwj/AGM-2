@@ -1,0 +1,713 @@
+{
+  "status": "EXPLORATORY_DIAGNOSTIC_NOT_FINAL",
+  "model": "convaiinnovations/laya-multilingual",
+  "sample_size": 32,
+  "inference_count": 96,
+  "sampling_method": "fixed_balanced_32_agm_related",
+  "sampling_per_business_intent": 4,
+  "label_human_review_complete": false,
+  "model_load_seconds": 4.9933036690054,
+  "sample_question_ids": [
+    "LAYA-PRODUCT_SEARCH-07",
+    "LAYA-PRODUCT_SEARCH-02",
+    "LAYA-PRODUCT_SEARCH-05",
+    "LAYA-PRODUCT_SEARCH-10",
+    "LAYA-PRODUCT_DETAIL-05",
+    "LAYA-PRODUCT_DETAIL-09",
+    "LAYA-PRODUCT_DETAIL-03",
+    "LAYA-PRODUCT_DETAIL-07",
+    "LAYA-PRICE_STOCK-05",
+    "LAYA-PRICE_STOCK-08",
+    "LAYA-PRICE_STOCK-09",
+    "LAYA-PRICE_STOCK-06",
+    "LAYA-RECOMMENDATION-01",
+    "LAYA-RECOMMENDATION-07",
+    "LAYA-RECOMMENDATION-08",
+    "LAYA-RECOMMENDATION-09",
+    "LAYA-CUSTOM_ORDER-07",
+    "LAYA-CUSTOM_ORDER-02",
+    "LAYA-CUSTOM_ORDER-04",
+    "LAYA-CUSTOM_ORDER-05",
+    "LAYA-STORE_INFO-04",
+    "LAYA-STORE_INFO-10",
+    "LAYA-HUMAN_HANDOFF-05",
+    "LAYA-STORE_INFO-05",
+    "LAYA-DELIVERY-07",
+    "LAYA-DELIVERY-06",
+    "LAYA-DELIVERY-08",
+    "LAYA-DELIVERY-02",
+    "LAYA-HUMAN_HANDOFF-09",
+    "LAYA-HUMAN_HANDOFF-01",
+    "LAYA-HUMAN_HANDOFF-06",
+    "LAYA-CLARIFICATION-09"
+  ],
+  "conditions": {
+    "A_five_fields_id": {
+      "mean_latency_seconds": 1.2549483482516735,
+      "median_latency_seconds": 1.2343350635055685,
+      "domain": {
+        "total": 32,
+        "correct": 0,
+        "accuracy": 0.0,
+        "macro_f1": 0.0,
+        "expected_distribution": {
+          "agm_related": 32
+        },
+        "predicted_distribution": {
+          "unclear_domain": 10,
+          "out_of_scope": 22
+        },
+        "confusion_matrix": {
+          "agm_related": {
+            "agm_related": 0,
+            "out_of_scope": 22,
+            "unclear_domain": 10,
+            "<NO_ANSWER>": 0
+          },
+          "out_of_scope": {
+            "agm_related": 0,
+            "out_of_scope": 0,
+            "unclear_domain": 0,
+            "<NO_ANSWER>": 0
+          },
+          "unclear_domain": {
+            "agm_related": 0,
+            "out_of_scope": 0,
+            "unclear_domain": 0,
+            "<NO_ANSWER>": 0
+          }
+        },
+        "per_label": {
+          "agm_related": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 32
+          },
+          "out_of_scope": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "unclear_domain": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          }
+        }
+      },
+      "business_intent": {
+        "total": 32,
+        "correct": 16,
+        "accuracy": 0.5,
+        "macro_f1": 0.4375,
+        "expected_distribution": {
+          "product_search": 4,
+          "product_detail": 4,
+          "price_stock": 4,
+          "recommendation": 4,
+          "custom_order": 4,
+          "store_info": 4,
+          "delivery": 4,
+          "none": 4
+        },
+        "predicted_distribution": {
+          "product_search": 5,
+          "delivery": 14,
+          "store_info": 4,
+          "price_stock": 2,
+          "none": 2,
+          "custom_order": 5
+        },
+        "confusion_matrix": {
+          "product_search": {
+            "product_search": 3,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 0,
+            "delivery": 1,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "product_detail": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 1,
+            "delivery": 3,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "price_stock": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 2,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 0,
+            "delivery": 1,
+            "none": 1,
+            "<NO_ANSWER>": 0
+          },
+          "recommendation": {
+            "product_search": 1,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 1,
+            "store_info": 0,
+            "delivery": 2,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "custom_order": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 4,
+            "store_info": 0,
+            "delivery": 0,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "store_info": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 2,
+            "delivery": 2,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "delivery": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 0,
+            "delivery": 4,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "none": {
+            "product_search": 1,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 1,
+            "delivery": 1,
+            "none": 1,
+            "<NO_ANSWER>": 0
+          }
+        },
+        "per_label": {
+          "product_search": {
+            "precision": 0.6,
+            "recall": 0.75,
+            "f1": 0.6666666666666665,
+            "support": 4
+          },
+          "product_detail": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 4
+          },
+          "price_stock": {
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 0.6666666666666666,
+            "support": 4
+          },
+          "recommendation": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 4
+          },
+          "custom_order": {
+            "precision": 0.8,
+            "recall": 1.0,
+            "f1": 0.888888888888889,
+            "support": 4
+          },
+          "store_info": {
+            "precision": 0.5,
+            "recall": 0.5,
+            "f1": 0.5,
+            "support": 4
+          },
+          "delivery": {
+            "precision": 0.2857142857142857,
+            "recall": 1.0,
+            "f1": 0.4444444444444445,
+            "support": 4
+          },
+          "none": {
+            "precision": 0.5,
+            "recall": 0.25,
+            "f1": 0.3333333333333333,
+            "support": 4
+          }
+        }
+      }
+    },
+    "B_two_fields_id": {
+      "mean_latency_seconds": 0.586522508157941,
+      "median_latency_seconds": 0.5737264380077249,
+      "domain": {
+        "total": 32,
+        "correct": 0,
+        "accuracy": 0.0,
+        "macro_f1": 0.0,
+        "expected_distribution": {
+          "agm_related": 32
+        },
+        "predicted_distribution": {
+          "unclear_domain": 10,
+          "out_of_scope": 22
+        },
+        "confusion_matrix": {
+          "agm_related": {
+            "agm_related": 0,
+            "out_of_scope": 22,
+            "unclear_domain": 10,
+            "<NO_ANSWER>": 0
+          },
+          "out_of_scope": {
+            "agm_related": 0,
+            "out_of_scope": 0,
+            "unclear_domain": 0,
+            "<NO_ANSWER>": 0
+          },
+          "unclear_domain": {
+            "agm_related": 0,
+            "out_of_scope": 0,
+            "unclear_domain": 0,
+            "<NO_ANSWER>": 0
+          }
+        },
+        "per_label": {
+          "agm_related": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 32
+          },
+          "out_of_scope": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "unclear_domain": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          }
+        }
+      },
+      "business_intent": {
+        "total": 32,
+        "correct": 16,
+        "accuracy": 0.5,
+        "macro_f1": 0.4375,
+        "expected_distribution": {
+          "product_search": 4,
+          "product_detail": 4,
+          "price_stock": 4,
+          "recommendation": 4,
+          "custom_order": 4,
+          "store_info": 4,
+          "delivery": 4,
+          "none": 4
+        },
+        "predicted_distribution": {
+          "product_search": 5,
+          "delivery": 14,
+          "store_info": 4,
+          "price_stock": 2,
+          "none": 2,
+          "custom_order": 5
+        },
+        "confusion_matrix": {
+          "product_search": {
+            "product_search": 3,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 0,
+            "delivery": 1,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "product_detail": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 1,
+            "delivery": 3,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "price_stock": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 2,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 0,
+            "delivery": 1,
+            "none": 1,
+            "<NO_ANSWER>": 0
+          },
+          "recommendation": {
+            "product_search": 1,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 1,
+            "store_info": 0,
+            "delivery": 2,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "custom_order": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 4,
+            "store_info": 0,
+            "delivery": 0,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "store_info": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 2,
+            "delivery": 2,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "delivery": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 0,
+            "delivery": 4,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "none": {
+            "product_search": 1,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 1,
+            "delivery": 1,
+            "none": 1,
+            "<NO_ANSWER>": 0
+          }
+        },
+        "per_label": {
+          "product_search": {
+            "precision": 0.6,
+            "recall": 0.75,
+            "f1": 0.6666666666666665,
+            "support": 4
+          },
+          "product_detail": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 4
+          },
+          "price_stock": {
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 0.6666666666666666,
+            "support": 4
+          },
+          "recommendation": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 4
+          },
+          "custom_order": {
+            "precision": 0.8,
+            "recall": 1.0,
+            "f1": 0.888888888888889,
+            "support": 4
+          },
+          "store_info": {
+            "precision": 0.5,
+            "recall": 0.5,
+            "f1": 0.5,
+            "support": 4
+          },
+          "delivery": {
+            "precision": 0.2857142857142857,
+            "recall": 1.0,
+            "f1": 0.4444444444444445,
+            "support": 4
+          },
+          "none": {
+            "precision": 0.5,
+            "recall": 0.25,
+            "f1": 0.3333333333333333,
+            "support": 4
+          }
+        }
+      }
+    },
+    "C_two_fields_en": {
+      "mean_latency_seconds": 0.5350847372187673,
+      "median_latency_seconds": 0.5298436669982038,
+      "domain": {
+        "total": 32,
+        "correct": 1,
+        "accuracy": 0.03125,
+        "macro_f1": 0.020202020202020204,
+        "expected_distribution": {
+          "agm_related": 32
+        },
+        "predicted_distribution": {
+          "unclear_domain": 14,
+          "out_of_scope": 17,
+          "agm_related": 1
+        },
+        "confusion_matrix": {
+          "agm_related": {
+            "agm_related": 1,
+            "out_of_scope": 17,
+            "unclear_domain": 14,
+            "<NO_ANSWER>": 0
+          },
+          "out_of_scope": {
+            "agm_related": 0,
+            "out_of_scope": 0,
+            "unclear_domain": 0,
+            "<NO_ANSWER>": 0
+          },
+          "unclear_domain": {
+            "agm_related": 0,
+            "out_of_scope": 0,
+            "unclear_domain": 0,
+            "<NO_ANSWER>": 0
+          }
+        },
+        "per_label": {
+          "agm_related": {
+            "precision": 1.0,
+            "recall": 0.03125,
+            "f1": 0.06060606060606061,
+            "support": 32
+          },
+          "out_of_scope": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          },
+          "unclear_domain": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 0
+          }
+        }
+      },
+      "business_intent": {
+        "total": 32,
+        "correct": 11,
+        "accuracy": 0.34375,
+        "macro_f1": 0.3623015873015873,
+        "expected_distribution": {
+          "product_search": 4,
+          "product_detail": 4,
+          "price_stock": 4,
+          "recommendation": 4,
+          "custom_order": 4,
+          "store_info": 4,
+          "delivery": 4,
+          "none": 4
+        },
+        "predicted_distribution": {
+          "product_search": 2,
+          "store_info": 5,
+          "none": 11,
+          "recommendation": 6,
+          "price_stock": 2,
+          "custom_order": 3,
+          "delivery": 3
+        },
+        "confusion_matrix": {
+          "product_search": {
+            "product_search": 1,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 1,
+            "custom_order": 0,
+            "store_info": 1,
+            "delivery": 0,
+            "none": 1,
+            "<NO_ANSWER>": 0
+          },
+          "product_detail": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 0,
+            "delivery": 0,
+            "none": 4,
+            "<NO_ANSWER>": 0
+          },
+          "price_stock": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 2,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 1,
+            "delivery": 0,
+            "none": 1,
+            "<NO_ANSWER>": 0
+          },
+          "recommendation": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 2,
+            "custom_order": 2,
+            "store_info": 0,
+            "delivery": 0,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "custom_order": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 2,
+            "custom_order": 1,
+            "store_info": 1,
+            "delivery": 0,
+            "none": 0,
+            "<NO_ANSWER>": 0
+          },
+          "store_info": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 1,
+            "delivery": 0,
+            "none": 3,
+            "<NO_ANSWER>": 0
+          },
+          "delivery": {
+            "product_search": 0,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 0,
+            "custom_order": 0,
+            "store_info": 0,
+            "delivery": 3,
+            "none": 1,
+            "<NO_ANSWER>": 0
+          },
+          "none": {
+            "product_search": 1,
+            "product_detail": 0,
+            "price_stock": 0,
+            "recommendation": 1,
+            "custom_order": 0,
+            "store_info": 1,
+            "delivery": 0,
+            "none": 1,
+            "<NO_ANSWER>": 0
+          }
+        },
+        "per_label": {
+          "product_search": {
+            "precision": 0.5,
+            "recall": 0.25,
+            "f1": 0.3333333333333333,
+            "support": 4
+          },
+          "product_detail": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 4
+          },
+          "price_stock": {
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 0.6666666666666666,
+            "support": 4
+          },
+          "recommendation": {
+            "precision": 0.3333333333333333,
+            "recall": 0.5,
+            "f1": 0.4,
+            "support": 4
+          },
+          "custom_order": {
+            "precision": 0.3333333333333333,
+            "recall": 0.25,
+            "f1": 0.28571428571428575,
+            "support": 4
+          },
+          "store_info": {
+            "precision": 0.2,
+            "recall": 0.25,
+            "f1": 0.22222222222222224,
+            "support": 4
+          },
+          "delivery": {
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1": 0.8571428571428571,
+            "support": 4
+          },
+          "none": {
+            "precision": 0.09090909090909091,
+            "recall": 0.25,
+            "f1": 0.13333333333333333,
+            "support": 4
+          }
+        }
+      }
+    }
+  },
+  "total_inference_seconds": 76.05295940898941,
+  "report_directory": "/workspace/scripts/evaluation/reports/laya_ab_diagnostic_32/run_20261225T101407Z"
+}

@@ -313,7 +313,15 @@ export function classifyUserIntent(
   }
 
   // 5. Pure Showroom / Location Intent: must NOT contain product inquiry words
-  const hasShowroomWords = /showroom|lokasi toko|alamat toko|alamat agm|alamatnya|toko di mana|dimana toko|alamat fisik/i.test(clean);
+  const asksWhereAddress = /\b(?:di\s*mana|dimana|dimanakah)\b/i.test(clean);
+  const hasStoreReference = /\b(?:toko|agm|anda|kami)\b/i.test(clean);
+  const hasStoreAddress = /\balamat\b/i.test(clean) && (
+    hasStoreReference ||
+    (asksWhereAddress && !/\b(?:pengiriman|tujuan)\b/i.test(clean))
+  );
+  const hasShowroomWords =
+    /showroom|lokasi toko|alamat toko|alamat agm|alamatnya|toko di mana|dimana toko|alamat fisik/i.test(clean)
+    || hasStoreAddress;
   const hasProductWords = /rekomendasi|lemari|meja|rak|kitchen|harga|stok|beli|pesan|juta|budget|acp|kaca/i.test(clean);
   if (hasShowroomWords && !hasProductWords) {
     return 'showroom_info';
@@ -336,7 +344,7 @@ export function classifyUserIntent(
   }
 
   // 10. Clarification request from user
-  if (/maksudnya|bisa diperjelas|kurang jelas|bingung|gimana maksudnya/i.test(clean)) {
+  if (/maksudnya|bisa diperjelas|kurang jelas|bingung|gimana maksudnya|\bgalau\b|\bbimbang\b|\bragu\b|\b(?:kocak|lucu|wkwk|haha)\b|kok\s+(?:gitu|begitu)|lu\s+malah|gua\s+galau/i.test(clean)) {
     return 'clarification';
   }
 
@@ -720,17 +728,17 @@ export function filterAndRankCatalogProducts(
 // -----------------------------------------------------------------------------
 
 export const AGM_BUSINESS_KNOWLEDGE = {
-  storeName: 'Toko CV Adi Guna Mandiri (AGM 2) Ketapang',
+  storeName: 'Toko AGM 2',
   address: 'Jalan Rahadi Ismail, Desa Padang, Kecamatan Benua Kayong, Kabupaten Ketapang, Kalimantan Barat',
   operatingHours: '07.30 - 21.00 WIB setiap hari',
   whatsapp: '0896-9412-7723',
-  shippingPolicy: 'Melayani pengiriman langsung ke seluruh area Ketapang dan sekitarnya menggunakan armada toko sendiri. Produk kaca & aluminium aman sampai lokasi dan dirakit langsung oleh teknisi toko.',
+  shippingPolicy: 'Pengiriman menggunakan armada toko sendiri di area Ketapang dan sekitarnya. Produk kaca dan aluminium dirakit oleh teknisi toko. Cakupan layanan untuk alamat tertentu perlu dikonfirmasi kepada admin.',
   customCapability: 'Toko AGM memiliki workshop/bengkel perakitan mandiri berbasis aluminium tebal dan ACP. Semua ukuran, susunan pintu, sekat, dan laci dapat disesuaikan per centimeter (custom).',
   materials: {
-    acp: 'ACP (Aluminium Composite Panel) adalah material komposit padat yang tahan air, anti lapuk, anti rayap, tahan benturan keras, tidak mudah pecah, dan tidak berjamur. Tersedia aneka pilihan warna (hitam, putih, motif kayu).',
-    kaca: 'Kaca riben / bening higienis, anti gores, memberikan kesan modern transparan, sangat mudah dilap bersih.',
-    aluminium: 'Rangka aluminium padat berkualitas tinggi, tidak berkarat, tidak melengkung, kokoh, dan tahan lama puluhan tahun dibanding serbuk kayu/MDF.',
-    keramik: 'Lantai/dinding meja berbahan porselen/keramik tahan panas api kompor dan kuah makanan panas.',
+    acp: 'ACP (Aluminium Composite Panel) tercatat sebagai salah satu material yang digunakan pada produk dan pekerjaan custom Toko AGM 2. Detail tipe, ketebalan, finishing, dan karakteristiknya perlu dikonfirmasi kepada CS atau teknisi.',
+    kaca: 'Kaca riben atau kaca bening digunakan pada produk kaca dalam katalog. Pilihan tipe, ketebalan, dan detail perawatan perlu dikonfirmasi berdasarkan produk yang dipilih.',
+    aluminium: 'Aluminium tercatat sebagai material rangka dan produk custom AGM. Detail ketebalan, konstruksi, dan karakteristik teknis perlu dikonfirmasi kepada teknisi.',
+    keramik: 'Keramik tercatat sebagai material pada sebagian produk meja. Detail tipe serta batas penggunaan perlu dikonfirmasi kepada CS atau teknisi.',
   },
 };
 
@@ -779,24 +787,34 @@ export function generateGroundedResponse(
   constraints: ExtractedConstraints,
   context?: ConversationContext
 ): string {
-  // 1. Showroom Location
+  // 1. Store Location
   if (intent === 'showroom_info') {
     return [
-      `Berikut informasi showroom resmi **${AGM_BUSINESS_KNOWLEDGE.storeName}**:`,
+      `Berikut alamat **${AGM_BUSINESS_KNOWLEDGE.storeName}**:`,
       '',
-      `- **Lokasi Showroom**: ${AGM_BUSINESS_KNOWLEDGE.address}.`,
-      `- **Jam Buka**: ${AGM_BUSINESS_KNOWLEDGE.operatingHours}.`,
-      `- **Armada Pengiriman**: ${AGM_BUSINESS_KNOWLEDGE.shippingPolicy}`,
-      `- **Kontak WhatsApp**: **${AGM_BUSINESS_KNOWLEDGE.whatsapp}**.`,
+      `- **Alamat**: ${AGM_BUSINESS_KNOWLEDGE.address}.`,
+      `- **Jam Operasional**: ${AGM_BUSINESS_KNOWLEDGE.operatingHours}.`,
+      `- **WhatsApp**: **${AGM_BUSINESS_KNOWLEDGE.whatsapp}**.`,
+      `- **Pengiriman**: ${AGM_BUSINESS_KNOWLEDGE.shippingPolicy}`,
       '',
-      'Apakah Anda ingin melihat rekomendasi furniture tertentu yang tersedia di showroom hari ini?',
+      'Ada produk yang ingin Anda lihat atau konsultasikan?',
+    ].join('\n');
+  }
+
+  // 1a. Acknowledge confusion or conversational feedback without assumptions.
+  if (intent === 'clarification') {
+    return [
+      'Maaf kalau jawaban saya tadi kurang pas.',
+      'Saya bantu tanpa berasumsi, ya.',
+      '',
+      'Apakah Anda ingin dibantu memilih furnitur, mencari informasi Toko AGM 2, atau ada hal lain tentang produk dan layanan kami?',
     ].join('\n');
   }
 
   // 2. Operating Hours
   if (intent === 'operating_hours') {
     return [
-      `Toko CV Adi Guna Mandiri (AGM 2) Ketapang buka setiap hari dengan jadwal:`,
+      `Toko AGM 2 buka setiap hari dengan jadwal:`,
       '',
       `- **Jam Operasional**: **${AGM_BUSINESS_KNOWLEDGE.operatingHours}** (Senin s/d Minggu).`,
       `- **Pelayanan Konsultasi Online**: Siap melayani tanya jawab katalog & konsultasi custom.`,
@@ -808,7 +826,7 @@ export function generateGroundedResponse(
   // 3. Shipping Policy
   if (intent === 'shipping_policy') {
     return [
-      `Informasi Pengiriman **Toko CV Adi Guna Mandiri (AGM 2) Ketapang**:`,
+      `Informasi pengiriman **Toko AGM 2**:`,
       '',
       `- ${AGM_BUSINESS_KNOWLEDGE.shippingPolicy}`,
       `- Untuk luar area Ketapang, pengiriman dapat dikonsultasikan via WhatsApp admin (**${AGM_BUSINESS_KNOWLEDGE.whatsapp}**).`,
@@ -820,11 +838,11 @@ export function generateGroundedResponse(
   // 4. Material Comparison
   if (intent === 'material_comparison') {
     return [
-      'Berikut perbandingan material utama furniture di Toko CV Adi Guna Mandiri (AGM 2) Ketapang:',
+      'Berikut perbandingan material utama furniture di Toko AGM 2:',
       '',
       '1. **ACP (Aluminium Composite Panel)**:',
       `   - ${AGM_BUSINESS_KNOWLEDGE.materials.acp}`,
-      '   - Sangat direkomendasikan untuk lemari pakaian dan pintu dapur karena ringan, kokoh, dan tidak pecah.',
+      '   - Penggunaan ACP mengikuti kebutuhan dan spesifikasi masing-masing produk; detail konstruksi perlu dikonfirmasi kepada teknisi.',
       '',
       '2. **Kaca (Bening / Riben)**:',
       `   - ${AGM_BUSINESS_KNOWLEDGE.materials.kaca}`,
@@ -832,7 +850,7 @@ export function generateGroundedResponse(
       '',
       '3. **Rangka Aluminium**:',
       `   - ${AGM_BUSINESS_KNOWLEDGE.materials.aluminium}`,
-      '   - Jauh lebih unggul dibanding serbuk kayu (MDF/partikel) yang mudah lapuk dan dimakan rayap jika lembap.',
+      '   - Detail ketebalan, konstruksi, serta karakteristik aluminium perlu dikonfirmasi berdasarkan produk yang dipilih.',
       '',
       'Apakah Anda ingin melihat model lemari berbahan ACP atau kombinasi kaca?',
     ].join('\n');
@@ -843,7 +861,7 @@ export function generateGroundedResponse(
     return [
       `Mohon maaf, Toko CV Adi Guna Mandiri (AGM 2) Ketapang adalah spesialis manufaktur furniture berbahan **aluminium, kaca, dan panel ACP** (seperti lemari pakaian, meja kompor, meja prasmanan, kitchen set, bopet TV, dan wastafel).`,
       '',
-      `Kami tidak menyediakan produk sofa kain/busa, kasur springbed, maupun barang elektronik. Namun, jika Anda memerlukan rangka meja, lemari, atau partisi custom berbahan aluminium anti rayap, bengkel kami siap memproduksikannya.`,
+      `Kami tidak menyediakan produk sofa kain/busa, kasur springbed, maupun barang elektronik. Untuk produk custom berbahan aluminium dan ACP, detail rancangan dan material dapat dikonsultasikan dengan teknisi AGM.`,
       '',
       `Silakan beri tahu jika Anda ingin mencari produk furniture aluminium & ACP lainnya!`,
     ].join('\n');
@@ -895,7 +913,7 @@ export function generateGroundedResponse(
     }
 
     return [
-      `Toko CV Adi Guna Mandiri (AGM 2) Ketapang menyediakan varian warna modern seperti **putih, hitam, silver, dan motif serat kayu**.`,
+      `Toko AGM 2 menyediakan berbagai subkategori produk furniture aluminium, kaca, dan ACP berdasarkan katalog yang tersedia.`,
       listText,
       `Warna dan panel (ACP warna putih / stiker kaca motif) dapat disesuaikan secara khusus (custom finishing) di bengkel workshop kami sesuai tema interior rumah Anda.`,
       formatProductRecommendationsBlock(products),
@@ -942,7 +960,7 @@ export function generateGroundedResponse(
       '',
       itemsText,
       '',
-      `Seluruh produk di atas berbahan aluminium & kaca/ACP 100% anti rayap dan tahan air. Apakah ada model yang sesuai dengan ruangan Anda?`,
+      `Informasi bahan mengikuti data masing-masing produk. Detail ketahanan, perawatan, dan kesesuaian penggunaan perlu dikonfirmasi kepada CS atau teknisi. Apakah ada ukuran atau kebutuhan lain yang ingin disesuaikan?`,
       jsonBlock,
     ].join('\n');
   }

@@ -45,49 +45,72 @@ const getFileBadge = (filename: string): string => {
   return 'FILE';
 };
 
+const PRODUCT_RECOMMENDATION_BLOCK_REGEX = /```\s*json_product_recommendations\s*\n?([\s\S]*?)\s*```/i;
+const PRODUCT_CATALOG_BLOCK_REGEX = /```\s*json_product_catalog\s*\n?([\s\S]*?)\s*```/i;
+const PRODUCT_BLOCK_REGEX = /```\s*(?:json_product_recommendations|json_product_catalog)\s*\n?([\s\S]*?)\s*```/i;
+
+// Payload produk adalah data internal. Bersihkan marker tanpa pagar dan
+// blok yang pagar penutupnya hilang agar JSON tidak muncul di chat.
+const PRODUCT_BLOCK_FALLBACK_REGEX =
+  /(?:^|\n)[ \t]*`{0,3}[ \t]*json_product_(?:recommendations|catalog)\b[^\r\n]*(?:\r?\n|$)[\s\S]*$/i;
+
+const stripProductPayloads = (text: string): string =>
+  text
+    .replace(PRODUCT_BLOCK_REGEX, '')
+    .replace(PRODUCT_BLOCK_FALLBACK_REGEX, '');
+
 // Rapikan teks balasan AI: normalisasi baris & spasi, format dipertahankan untuk AIRichText
 const sanitizeAiText = (text: string): string =>
-  text
+  stripProductPayloads(text)
     .replace(/\r\n/g, '\n')
-    .replace(/[ \t]+$/gm, '')                                // spasi di ujung baris
-    .replace(/^[ \t]+/gm, '')                                // indentasi berlebih
-    .replace(/\n{3,}/g, '\n\n')                              // maksimal satu baris kosong
+    .replace(/[ \t]+$/gm, '')
+    .replace(/^[ \t]+/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
-
-const PRODUCT_BLOCK_REGEX = /```\s*json_product_recommendations\s*\n?([\s\S]*?)\s*```/i;
 
 // Ambil rekomendasi produk terstruktur dari balasan AI (hanya field katalog nyata)
 const parseProductRecommendations = (rawText: string): AIProductRecommendation[] => {
-  const match = rawText.match(PRODUCT_BLOCK_REGEX);
+  const catalogMatch = rawText.match(PRODUCT_CATALOG_BLOCK_REGEX);
+  const match = catalogMatch || rawText.match(PRODUCT_RECOMMENDATION_BLOCK_REGEX);
   if (!match) return [];
 
   try {
     const parsed = JSON.parse(match[1]);
     if (!Array.isArray(parsed)) return [];
 
-    return parsed
-      .filter((item: any) => item && typeof item.name === 'string' && item.name.trim())
-      .slice(0, 3)
-      .map((item: any) => ({
-        id: typeof item.id === 'string' ? item.id : undefined,
-        name: String(item.name).trim(),
-        subcategory: item.subcategory ? String(item.subcategory) : undefined,
-        price: Number(item.price) || undefined,
-        discount: Number(item.discount) || undefined,
-        final_price: (typeof item.final_price === 'object' && item.final_price !== null) ? Number((item.final_price as any).finalPrice) || undefined : Number(item.final_price) || undefined,
-        stock: Number(item.stock) || 0,
-        unit: item.unit ? String(item.unit) : undefined,
-        image_url: typeof item.image_url === 'string' && item.image_url.trim() ? item.image_url.trim() : undefined,
-      }));
+    const validProducts = parsed.filter(
+      (item: any) => item && typeof item.name === 'string' && item.name.trim()
+    );
+
+    // Daftar katalog tampil seluruhnya; rekomendasi tetap maksimal tiga.
+    const displayedProducts = catalogMatch
+      ? validProducts
+      : validProducts.slice(0, 3);
+
+    return displayedProducts.map((item: any) => ({
+      id: typeof item.id === 'string' ? item.id : undefined,
+      name: String(item.name).trim(),
+      subcategory: item.subcategory ? String(item.subcategory) : undefined,
+      price: Number(item.price) || undefined,
+      discount: Number(item.discount) || undefined,
+      final_price: (typeof item.final_price === 'object' && item.final_price !== null)
+        ? Number((item.final_price as any).finalPrice) || undefined
+        : Number(item.final_price) || undefined,
+      stock: Number(item.stock) || 0,
+      unit: item.unit ? String(item.unit) : undefined,
+      image_url: typeof item.image_url === 'string' && item.image_url.trim()
+        ? item.image_url.trim()
+        : undefined,
+    }));
   } catch (err) {
-    console.warn('Failed parsing json_product_recommendations block from AI:', err);
+    console.warn('Failed parsing AGM product block:', err);
     return [];
   }
 };
 
 const parseDesignStateFromAiText = (rawText: string): { cleanText: string; designState?: FurnitureDesignState; productRecommendations?: AIProductRecommendation[] } => {
   const productRecommendations = parseProductRecommendations(rawText);
-  const withoutProducts = rawText.replace(PRODUCT_BLOCK_REGEX, '');
+  const withoutProducts = stripProductPayloads(rawText);
   const jsonBlockRegex = /```json_design_state\s*([\s\S]*?)\s*```/;
   const match = withoutProducts.match(jsonBlockRegex);
 
@@ -1028,15 +1051,17 @@ const AIChatWidget: React.FC<{ onOpenProduct?: (product: AIProductRecommendation
     <>
       {/* Floating launcher with animated AGM mark */}
       {!isOpen && (
-        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50">
+        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[99999]">
           <button
             onClick={() => setIsOpen(true)}
             aria-label="Buka AGM Assistant"
             title="Tanya AGM Assistant"
-            className="group relative animate-agm-float bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white rounded-full w-14 h-14 hover:scale-105 active:scale-95 transition-transform duration-200 flex items-center justify-center ring-1 ring-white/15 hover:ring-amber-400/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 cursor-pointer"
+            className="group relative animate-agm-float bg-[#181818] hover:bg-black text-white rounded-full w-16 h-16 shadow-lg active:scale-95 transition-all duration-300 flex items-center justify-center border border-[#E5E5E5] cursor-pointer overflow-hidden"
           >
-            <span className="absolute inset-0 rounded-full bg-gradient-to-tr from-amber-500/20 via-transparent to-white/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            <AGMAssistantMark variant="dark" className="w-6 h-6 relative" />
+            <span className="absolute inset-0 rounded-full bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+            <div className="absolute inset-1 flex items-center justify-center">
+              <AGMAssistantMark variant="dark" className="w-12 h-12 relative" animateToggle={true} />
+            </div>
             <span className="sr-only">Tanya AGM Assistant</span>
           </button>
         </div>
@@ -1204,11 +1229,19 @@ const AIChatWidget: React.FC<{ onOpenProduct?: (product: AIProductRecommendation
                           </div>
 
                           {!!msg.productRecommendations?.length && (
-                            <div className="mt-2.5 ml-8 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                              {msg.productRecommendations.map((product, idx) => (
-                                <AIProductCard key={product.id || `${product.name}-${idx}`} product={product} onOpenProduct={onOpenProduct} />
-                              ))}
-                            </div>
+                            <>
+                              <div className="mt-3 ml-8 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                {msg.productRecommendations.map((product, idx) => (
+                                  <AIProductCard key={product.id || `${product.name}-${idx}`} product={product} onOpenProduct={onOpenProduct} />
+                                ))}
+                              </div>
+                              {!msg.text.toLowerCase().includes('konfirmasi') && (
+                                <p className="mt-2 ml-8 text-[11px] leading-relaxed text-slate-500">
+                                  Harga, diskon, stok, dan spesifikasi merupakan informasi referensi katalog
+                                  yang perlu dikonfirmasi kembali kepada CS AGM sebelum pemesanan.
+                                </p>
+                              )}
+                            </>
                           )}
 
                           {msg.designState && (
