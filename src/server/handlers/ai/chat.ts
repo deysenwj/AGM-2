@@ -627,10 +627,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // ponytail: Keep fast-path strictly for deterministic factual lookup; all product
         // recommendation, comparison, exploration, and custom inquiries must use the AI pipeline.
         const staticDeterministicIntents: UserIntent[] = [
-            'showroom_info', 'operating_hours', 'shipping_policy', 'contact_info', 'out_of_scope'
+            'showroom_info', 'operating_hours', 'shipping_policy',
+            'contact_info', 'out_of_scope', 'clarification'
         ];
 
-        const isConversationalOrExploratory = /jelaskan|rekomendasi|pilihan|beda|perbedaan|bagus mana|mana yang cocok|saran|model apa saja|apa saja model|buatkan|custom|cari|tahu/i.test(message);
+        // Explanatory lead-ins such as 'jelaskan' and 'ingin tahu' must not block deterministic factual business answers.
+        const isConversationalOrExploratory = /rekomendasi|pilihan|beda|perbedaan|bagus mana|mana yang cocok|saran|model apa saja|apa saja model|buatkan|custom|cari/i.test(message);
 
         if (staticDeterministicIntents.indexOf(intent) !== -1 && !isConversationalOrExploratory) {
             const groundedText = generateGroundedResponse(

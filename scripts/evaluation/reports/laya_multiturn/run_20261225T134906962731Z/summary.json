@@ -1,0 +1,608 @@
+{
+  "benchmark_status": "EXPLORATORY_CONTEXTUAL_COMPLETED",
+  "approval": {
+    "human_label_approval_for_multiturn": false,
+    "production_readiness_confirmed": false,
+    "held_out_test_confirmed": false
+  },
+  "model": "convaiinnovations/laya-multilingual",
+  "model_version": "0.6.0",
+  "device": "cpu",
+  "language": "id",
+  "inference_calls": 18,
+  "fixture_count": 18,
+  "dataset_sha256": "44b4032440f9d6340205fd4ab59bd1953eb8d03e8a0c792745fbab9bbdc0c8eb",
+  "fixture_sha256": "3cec3ba9acead650a579e05c89638fbc7d61f6699473f4a0e8e0fc6e22fcae58",
+  "review_sha256": "f60e9c8fe33fcfee5f4c0ad4166428e31b756df30e2b9d648c9835c9a59517aa",
+  "context_session_distribution": {
+    "same_session": 17,
+    "previous_day_context": 1
+  },
+  "model_state_format": "chronological_json_list_role_content",
+  "model_state_excludes_session_metadata": true,
+  "truncation": {
+    "truncated_fixture_count": 0,
+    "truncated_fixture_ids": [],
+    "total_state_tokens_dropped": 0
+  },
+  "model_load_seconds": 5.210596042976249,
+  "evaluation_loop_seconds": 33.62067926497548,
+  "latency_seconds": {
+    "mean": 1.867657128220243,
+    "median": 1.8686077514867065,
+    "min": 1.7090665829891805,
+    "max": 2.2427565430116374,
+    "p95": 2.2427565430116374
+  },
+  "confidence_and_margin": {
+    "domain": {
+      "answer_confidence_count": 18,
+      "mean_answer_confidence": 0.5797888888888889,
+      "mean_margin": 0.2884777777777778
+    },
+    "business_intent": {
+      "answer_confidence_count": 18,
+      "mean_answer_confidence": 0.7681166666666667,
+      "mean_margin": 0.6344777777777778
+    },
+    "is_greeting": {
+      "answer_confidence_count": 18,
+      "mean_answer_confidence": 0.7519444444444444,
+      "mean_margin": 0.5038888888888889
+    },
+    "requests_human": {
+      "answer_confidence_count": 18,
+      "mean_answer_confidence": 0.8140666666666667,
+      "mean_margin": 0.6281333333333333
+    },
+    "needs_clarification": {
+      "answer_confidence_count": 18,
+      "mean_answer_confidence": 0.8285055555555556,
+      "mean_margin": 0.6570111111111111
+    }
+  },
+  "metrics": {
+    "domain": {
+      "total": 18,
+      "correct": 5,
+      "accuracy": 0.2777777777777778,
+      "macro_f1": 0.14492753623188406,
+      "per_label": {
+        "agm_related": {
+          "support": 18,
+          "precision": 1.0,
+          "recall": 0.2777777777777778,
+          "f1": 0.4347826086956522
+        },
+        "out_of_scope": {
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "unclear_domain": {
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "confusion_matrix": {
+        "agm_related": {
+          "agm_related": 5,
+          "out_of_scope": 4,
+          "unclear_domain": 9
+        },
+        "out_of_scope": {
+          "agm_related": 0,
+          "out_of_scope": 0,
+          "unclear_domain": 0
+        },
+        "unclear_domain": {
+          "agm_related": 0,
+          "out_of_scope": 0,
+          "unclear_domain": 0
+        }
+      },
+      "confusion_columns": [
+        "agm_related",
+        "out_of_scope",
+        "unclear_domain"
+      ],
+      "calibration_diagnostic": {
+        "count": 18,
+        "ece_10_bins": 0.4186,
+        "bins": [
+          {
+            "lower_bound": 0.3,
+            "upper_bound": 0.4,
+            "count": 2,
+            "mean_answer_confidence": 0.39105,
+            "observed_accuracy": 0.5
+          },
+          {
+            "lower_bound": 0.4,
+            "upper_bound": 0.5,
+            "count": 5,
+            "mean_answer_confidence": 0.45642,
+            "observed_accuracy": 0.2
+          },
+          {
+            "lower_bound": 0.5,
+            "upper_bound": 0.6,
+            "count": 4,
+            "mean_answer_confidence": 0.571775,
+            "observed_accuracy": 0.0
+          },
+          {
+            "lower_bound": 0.6,
+            "upper_bound": 0.7,
+            "count": 3,
+            "mean_answer_confidence": 0.6501666666666667,
+            "observed_accuracy": 0.0
+          },
+          {
+            "lower_bound": 0.7,
+            "upper_bound": 0.8,
+            "count": 3,
+            "mean_answer_confidence": 0.7228666666666667,
+            "observed_accuracy": 1.0
+          },
+          {
+            "lower_bound": 0.9,
+            "upper_bound": 1.0,
+            "count": 1,
+            "mean_answer_confidence": 0.9658,
+            "observed_accuracy": 0.0
+          }
+        ],
+        "warning": "Diagnostik eksploratif pada 18 fixture; bukan bukti kalibrasi atau probabilitas kebenaran yang tervalidasi."
+      }
+    },
+    "business_intent": {
+      "total": 18,
+      "correct": 7,
+      "accuracy": 0.3888888888888889,
+      "macro_f1": 0.38293650793650796,
+      "per_label": {
+        "product_search": {
+          "support": 2,
+          "precision": 0.2857142857142857,
+          "recall": 1.0,
+          "f1": 0.4444444444444445
+        },
+        "product_detail": {
+          "support": 6,
+          "precision": 1.0,
+          "recall": 0.16666666666666666,
+          "f1": 0.2857142857142857
+        },
+        "price_stock": {
+          "support": 5,
+          "precision": 1.0,
+          "recall": 0.2,
+          "f1": 0.33333333333333337
+        },
+        "recommendation": {
+          "support": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "custom_order": {
+          "support": 2,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "store_info": {
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "delivery": {
+          "support": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "none": {
+          "support": 1,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "confusion_matrix": {
+        "product_search": {
+          "product_search": 2,
+          "product_detail": 0,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 0,
+          "delivery": 0,
+          "none": 0
+        },
+        "product_detail": {
+          "product_search": 0,
+          "product_detail": 1,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 4,
+          "delivery": 0,
+          "none": 1
+        },
+        "price_stock": {
+          "product_search": 3,
+          "product_detail": 0,
+          "price_stock": 1,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 1,
+          "delivery": 0,
+          "none": 0
+        },
+        "recommendation": {
+          "product_search": 1,
+          "product_detail": 0,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 0,
+          "delivery": 0,
+          "none": 0
+        },
+        "custom_order": {
+          "product_search": 0,
+          "product_detail": 0,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 2,
+          "store_info": 0,
+          "delivery": 0,
+          "none": 0
+        },
+        "store_info": {
+          "product_search": 0,
+          "product_detail": 0,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 0,
+          "delivery": 0,
+          "none": 0
+        },
+        "delivery": {
+          "product_search": 0,
+          "product_detail": 0,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 0,
+          "delivery": 1,
+          "none": 0
+        },
+        "none": {
+          "product_search": 1,
+          "product_detail": 0,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 0,
+          "delivery": 0,
+          "none": 0
+        }
+      },
+      "confusion_columns": [
+        "product_search",
+        "product_detail",
+        "price_stock",
+        "recommendation",
+        "custom_order",
+        "store_info",
+        "delivery",
+        "none"
+      ],
+      "calibration_diagnostic": {
+        "count": 18,
+        "ece_10_bins": 0.4143388888888889,
+        "bins": [
+          {
+            "lower_bound": 0.3,
+            "upper_bound": 0.4,
+            "count": 1,
+            "mean_answer_confidence": 0.3912,
+            "observed_accuracy": 0.0
+          },
+          {
+            "lower_bound": 0.4,
+            "upper_bound": 0.5,
+            "count": 2,
+            "mean_answer_confidence": 0.46965,
+            "observed_accuracy": 0.5
+          },
+          {
+            "lower_bound": 0.6,
+            "upper_bound": 0.7,
+            "count": 4,
+            "mean_answer_confidence": 0.633075,
+            "observed_accuracy": 0.25
+          },
+          {
+            "lower_bound": 0.7,
+            "upper_bound": 0.8,
+            "count": 1,
+            "mean_answer_confidence": 0.7447,
+            "observed_accuracy": 1.0
+          },
+          {
+            "lower_bound": 0.8,
+            "upper_bound": 0.9,
+            "count": 4,
+            "mean_answer_confidence": 0.857625,
+            "observed_accuracy": 0.5
+          },
+          {
+            "lower_bound": 0.9,
+            "upper_bound": 1.0,
+            "count": 6,
+            "mean_answer_confidence": 0.9646833333333333,
+            "observed_accuracy": 0.3333333333333333
+          }
+        ],
+        "warning": "Diagnostik eksploratif pada 18 fixture; bukan bukti kalibrasi atau probabilitas kebenaran yang tervalidasi."
+      }
+    },
+    "is_greeting": {
+      "total": 18,
+      "correct": 11,
+      "accuracy": 0.6111111111111112,
+      "macro_f1": 0.37931034482758624,
+      "per_label": {
+        "False": {
+          "support": 18,
+          "precision": 1.0,
+          "recall": 0.6111111111111112,
+          "f1": 0.7586206896551725
+        },
+        "True": {
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "confusion_matrix": {
+        "False": {
+          "False": 11,
+          "True": 7
+        },
+        "True": {
+          "False": 0,
+          "True": 0
+        }
+      },
+      "confusion_columns": [
+        "False",
+        "True"
+      ],
+      "calibration_diagnostic": {
+        "count": 18,
+        "ece_10_bins": 0.20082222222222224,
+        "bins": [
+          {
+            "lower_bound": 0.5,
+            "upper_bound": 0.6,
+            "count": 3,
+            "mean_answer_confidence": 0.5545333333333333,
+            "observed_accuracy": 0.6666666666666666
+          },
+          {
+            "lower_bound": 0.6,
+            "upper_bound": 0.7,
+            "count": 5,
+            "mean_answer_confidence": 0.65172,
+            "observed_accuracy": 0.6
+          },
+          {
+            "lower_bound": 0.7,
+            "upper_bound": 0.8,
+            "count": 3,
+            "mean_answer_confidence": 0.7402666666666666,
+            "observed_accuracy": 0.3333333333333333
+          },
+          {
+            "lower_bound": 0.8,
+            "upper_bound": 0.9,
+            "count": 3,
+            "mean_answer_confidence": 0.8651666666666666,
+            "observed_accuracy": 0.3333333333333333
+          },
+          {
+            "lower_bound": 0.9,
+            "upper_bound": 1.0,
+            "count": 4,
+            "mean_answer_confidence": 0.949125,
+            "observed_accuracy": 1.0
+          }
+        ],
+        "warning": "Diagnostik eksploratif pada 18 fixture; bukan bukti kalibrasi atau probabilitas kebenaran yang tervalidasi."
+      }
+    },
+    "requests_human": {
+      "total": 18,
+      "correct": 10,
+      "accuracy": 0.5555555555555556,
+      "macro_f1": 0.35714285714285715,
+      "per_label": {
+        "False": {
+          "support": 18,
+          "precision": 1.0,
+          "recall": 0.5555555555555556,
+          "f1": 0.7142857142857143
+        },
+        "True": {
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "confusion_matrix": {
+        "False": {
+          "False": 10,
+          "True": 8
+        },
+        "True": {
+          "False": 0,
+          "True": 0
+        }
+      },
+      "confusion_columns": [
+        "False",
+        "True"
+      ],
+      "calibration_diagnostic": {
+        "count": 18,
+        "ece_10_bins": 0.3364111111111111,
+        "bins": [
+          {
+            "lower_bound": 0.5,
+            "upper_bound": 0.6,
+            "count": 2,
+            "mean_answer_confidence": 0.5749,
+            "observed_accuracy": 0.5
+          },
+          {
+            "lower_bound": 0.6,
+            "upper_bound": 0.7,
+            "count": 3,
+            "mean_answer_confidence": 0.6374666666666666,
+            "observed_accuracy": 0.0
+          },
+          {
+            "lower_bound": 0.7,
+            "upper_bound": 0.8,
+            "count": 2,
+            "mean_answer_confidence": 0.7666,
+            "observed_accuracy": 1.0
+          },
+          {
+            "lower_bound": 0.8,
+            "upper_bound": 0.9,
+            "count": 5,
+            "mean_answer_confidence": 0.85842,
+            "observed_accuracy": 0.2
+          },
+          {
+            "lower_bound": 0.9,
+            "upper_bound": 1.0,
+            "count": 6,
+            "mean_answer_confidence": 0.96095,
+            "observed_accuracy": 1.0
+          }
+        ],
+        "warning": "Diagnostik eksploratif pada 18 fixture; bukan bukti kalibrasi atau probabilitas kebenaran yang tervalidasi."
+      }
+    },
+    "needs_clarification": {
+      "total": 18,
+      "correct": 9,
+      "accuracy": 0.5,
+      "macro_f1": 0.4581939799331104,
+      "per_label": {
+        "False": {
+          "support": 14,
+          "precision": 0.7777777777777778,
+          "recall": 0.5,
+          "f1": 0.6086956521739131
+        },
+        "True": {
+          "support": 4,
+          "precision": 0.2222222222222222,
+          "recall": 0.5,
+          "f1": 0.30769230769230765
+        }
+      },
+      "confusion_matrix": {
+        "False": {
+          "False": 7,
+          "True": 7
+        },
+        "True": {
+          "False": 2,
+          "True": 2
+        }
+      },
+      "confusion_columns": [
+        "False",
+        "True"
+      ],
+      "calibration_diagnostic": {
+        "count": 18,
+        "ece_10_bins": 0.32850555555555555,
+        "bins": [
+          {
+            "lower_bound": 0.5,
+            "upper_bound": 0.6,
+            "count": 2,
+            "mean_answer_confidence": 0.55935,
+            "observed_accuracy": 0.5
+          },
+          {
+            "lower_bound": 0.6,
+            "upper_bound": 0.7,
+            "count": 1,
+            "mean_answer_confidence": 0.6599,
+            "observed_accuracy": 0.0
+          },
+          {
+            "lower_bound": 0.7,
+            "upper_bound": 0.8,
+            "count": 4,
+            "mean_answer_confidence": 0.759375,
+            "observed_accuracy": 0.25
+          },
+          {
+            "lower_bound": 0.8,
+            "upper_bound": 0.9,
+            "count": 4,
+            "mean_answer_confidence": 0.866225,
+            "observed_accuracy": 0.5
+          },
+          {
+            "lower_bound": 0.9,
+            "upper_bound": 1.0,
+            "count": 7,
+            "mean_answer_confidence": 0.9474428571428571,
+            "observed_accuracy": 0.7142857142857143
+          }
+        ],
+        "warning": "Diagnostik eksploratif pada 18 fixture; bukan bukti kalibrasi atau probabilitas kebenaran yang tervalidasi."
+      }
+    }
+  },
+  "error_count_by_field": {
+    "domain": 13,
+    "business_intent": 11,
+    "is_greeting": 7,
+    "requests_human": 8,
+    "needs_clarification": 9
+  },
+  "total_field_errors": 48,
+  "interpretation_notes": [
+    "Evaluasi menggunakan keseluruhan percakapan tiga pesan.",
+    "Konteks session disimpan sebagai metadata dan tidak dikirim ke model.",
+    "needs_clarification menilai kebutuhan informasi dari pelanggan setelah membaca riwayat.",
+    "Kekurangan informasi katalog untuk staf tidak otomatis diberi label klarifikasi pelanggan.",
+    "Semua hasil bersifat eksploratif pada 18 fixture.",
+    "Label multi-turn belum berstatus human-approved.",
+    "Answer confidence bukan probabilitas kebenaran yang tervalidasi.",
+    "ECE 10-bin hanya diagnostik eksploratif.",
+    "Hasil ini bukan held-out test atau keputusan kesiapan produksi."
+  ],
+  "output_directory": "scripts/evaluation/reports/laya_multiturn/run_20261225T134906962731Z"
+}

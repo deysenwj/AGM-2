@@ -1,0 +1,499 @@
+{
+  "model": "convaiinnovations/laya-multilingual",
+  "dataset": "laya_intent_eval_v1.csv",
+  "total": 110,
+  "correct": 57,
+  "incorrect": 53,
+  "accuracy": 0.5181818181818182,
+  "per_intent": {
+    "clarification": {
+      "total": 10,
+      "correct": 0,
+      "accuracy": 0.0
+    },
+    "custom_order": {
+      "total": 10,
+      "correct": 6,
+      "accuracy": 0.6
+    },
+    "delivery": {
+      "total": 10,
+      "correct": 10,
+      "accuracy": 1.0
+    },
+    "greeting": {
+      "total": 10,
+      "correct": 10,
+      "accuracy": 1.0
+    },
+    "human_handoff": {
+      "total": 10,
+      "correct": 7,
+      "accuracy": 0.7
+    },
+    "out_of_scope": {
+      "total": 10,
+      "correct": 0,
+      "accuracy": 0.0
+    },
+    "price_stock": {
+      "total": 10,
+      "correct": 4,
+      "accuracy": 0.4
+    },
+    "product_detail": {
+      "total": 10,
+      "correct": 0,
+      "accuracy": 0.0
+    },
+    "product_search": {
+      "total": 10,
+      "correct": 7,
+      "accuracy": 0.7
+    },
+    "recommendation": {
+      "total": 10,
+      "correct": 6,
+      "accuracy": 0.6
+    },
+    "store_info": {
+      "total": 10,
+      "correct": 7,
+      "accuracy": 0.7
+    }
+  },
+  "average_answer_confidence": 0.70436,
+  "average_entropy_confidence": 0.6072363636363637,
+  "average_margin": 0.5902572727272727,
+  "average_latency_seconds": 0.3417245706270809,
+  "median_latency_seconds": 0.33085133300482994,
+  "max_latency_seconds": 0.47635529200488236,
+  "misclassifications": [
+    {
+      "question_id": "LAYA-PRODUCT_SEARCH-01",
+      "question": "Tampilkan pilihan lemari pakaian yang ada.",
+      "expected": "product_search",
+      "predicted": "recommendation",
+      "answer_confidence": 0.3273,
+      "margin": 0.10609999999999997
+    },
+    {
+      "question_id": "LAYA-PRODUCT_SEARCH-03",
+      "question": "Ada etalase kaca apa saja?",
+      "expected": "product_search",
+      "predicted": "store_info",
+      "answer_confidence": 0.5628,
+      "margin": 0.29839999999999994
+    },
+    {
+      "question_id": "LAYA-PRODUCT_SEARCH-10",
+      "question": "Ada pilihan meja kaca di toko?",
+      "expected": "product_search",
+      "predicted": "store_info",
+      "answer_confidence": 0.9058,
+      "margin": 0.8782000000000001
+    },
+    {
+      "question_id": "LAYA-PRODUCT_DETAIL-01",
+      "question": "Apa bahan utama lemari pakaian ini?",
+      "expected": "product_detail",
+      "predicted": "product_search",
+      "answer_confidence": 0.2866,
+      "margin": 0.09390000000000001
+    },
+    {
+      "question_id": "LAYA-PRODUCT_DETAIL-02",
+      "question": "Meja TV ini memiliki berapa tingkat?",
+      "expected": "product_detail",
+      "predicted": "out_of_scope",
+      "answer_confidence": 0.2281,
+      "margin": 0.04119999999999999
+    },
+    {
+      "question_id": "LAYA-PRODUCT_DETAIL-03",
+      "question": "Kaca yang digunakan bening atau riben?",
+      "expected": "product_detail",
+      "predicted": "store_info",
+      "answer_confidence": 0.207,
+      "margin": 0.015899999999999997
+    },
+    {
+      "question_id": "LAYA-PRODUCT_DETAIL-04",
+      "question": "Bagaimana model pintu pada etalase ini?",
+      "expected": "product_detail",
+      "predicted": "human_handoff",
+      "answer_confidence": 0.2088,
+      "margin": 0.011400000000000021
+    },
+    {
+      "question_id": "LAYA-PRODUCT_DETAIL-05",
+      "question": "Apakah kusen aluminium cocok untuk jendela?",
+      "expected": "product_detail",
+      "predicted": "recommendation",
+      "answer_confidence": 0.4104,
+      "margin": 0.2161
+    },
+    {
+      "question_id": "LAYA-PRODUCT_DETAIL-06",
+      "question": "Apa fungsi sekat pada lemari tersebut?",
+      "expected": "product_detail",
+      "predicted": "human_handoff",
+      "answer_confidence": 0.2584,
+      "margin": 0.06780000000000003
+    },
+    {
+      "question_id": "LAYA-PRODUCT_DETAIL-07",
+      "question": "Berapa ukuran produk yang tercantum di katalog?",
+      "expected": "product_detail",
+      "predicted": "product_search",
+      "answer_confidence": 0.7693,
+      "margin": 0.5961
+    },
+    {
+      "question_id": "LAYA-PRODUCT_DETAIL-08",
+      "question": "Bagaimana konstruksi meja kaca ini?",
+      "expected": "product_detail",
+      "predicted": "human_handoff",
+      "answer_confidence": 0.223,
+      "margin": 0.006200000000000011
+    },
+    {
+      "question_id": "LAYA-PRODUCT_DETAIL-09",
+      "question": "Material apa yang digunakan untuk kitchen set?",
+      "expected": "product_detail",
+      "predicted": "product_search",
+      "answer_confidence": 0.2996,
+      "margin": 0.12499999999999997
+    },
+    {
+      "question_id": "LAYA-PRODUCT_DETAIL-10",
+      "question": "Apakah lemari ini menggunakan pintu geser?",
+      "expected": "product_detail",
+      "predicted": "greeting",
+      "answer_confidence": 0.2941,
+      "margin": 0.013799999999999979
+    },
+    {
+      "question_id": "LAYA-PRICE_STOCK-02",
+      "question": "Meja TV tersebut masih ready?",
+      "expected": "price_stock",
+      "predicted": "delivery",
+      "answer_confidence": 0.3866,
+      "margin": 0.1921
+    },
+    {
+      "question_id": "LAYA-PRICE_STOCK-05",
+      "question": "Stok rak sepatu masih ada berapa?",
+      "expected": "price_stock",
+      "predicted": "store_info",
+      "answer_confidence": 0.4855,
+      "margin": 0.2835
+    },
+    {
+      "question_id": "LAYA-PRICE_STOCK-07",
+      "question": "Apakah rolling door itu tersedia sekarang?",
+      "expected": "price_stock",
+      "predicted": "delivery",
+      "answer_confidence": 0.3417,
+      "margin": 0.1839
+    },
+    {
+      "question_id": "LAYA-PRICE_STOCK-08",
+      "question": "Bisa cek ketersediaan lemari kaca?",
+      "expected": "price_stock",
+      "predicted": "product_search",
+      "answer_confidence": 0.4175,
+      "margin": 0.2488
+    },
+    {
+      "question_id": "LAYA-PRICE_STOCK-09",
+      "question": "Berapa kisaran harga meja kaca di katalog?",
+      "expected": "price_stock",
+      "predicted": "product_search",
+      "answer_confidence": 0.6691,
+      "margin": 0.40700000000000003
+    },
+    {
+      "question_id": "LAYA-PRICE_STOCK-10",
+      "question": "Produk kitchen set itu masih tersedia?",
+      "expected": "price_stock",
+      "predicted": "store_info",
+      "answer_confidence": 0.557,
+      "margin": 0.21230000000000004
+    },
+    {
+      "question_id": "LAYA-RECOMMENDATION-01",
+      "question": "Saya butuh lemari untuk kamar yang sempit, sarankan yang cocok.",
+      "expected": "recommendation",
+      "predicted": "custom_order",
+      "answer_confidence": 0.7567,
+      "margin": 0.6956
+    },
+    {
+      "question_id": "LAYA-RECOMMENDATION-03",
+      "question": "Tolong pilihkan etalase untuk toko kecil.",
+      "expected": "recommendation",
+      "predicted": "custom_order",
+      "answer_confidence": 0.9659,
+      "margin": 0.954
+    },
+    {
+      "question_id": "LAYA-RECOMMENDATION-06",
+      "question": "Rekomendasikan partisi untuk membagi ruang kantor.",
+      "expected": "recommendation",
+      "predicted": "out_of_scope",
+      "answer_confidence": 0.2451,
+      "margin": 0.06430000000000002
+    },
+    {
+      "question_id": "LAYA-RECOMMENDATION-07",
+      "question": "Saya ingin lemari yang cocok untuk kamar anak.",
+      "expected": "recommendation",
+      "predicted": "custom_order",
+      "answer_confidence": 0.9219,
+      "margin": 0.8917
+    },
+    {
+      "question_id": "LAYA-CUSTOM_ORDER-02",
+      "question": "Bisa bikin kitchen set mengikuti bentuk dapur saya?",
+      "expected": "custom_order",
+      "predicted": "recommendation",
+      "answer_confidence": 0.5567,
+      "margin": 0.39269999999999994
+    },
+    {
+      "question_id": "LAYA-CUSTOM_ORDER-05",
+      "question": "Bisa buat lemari dengan tambahan laci?",
+      "expected": "custom_order",
+      "predicted": "recommendation",
+      "answer_confidence": 0.5319,
+      "margin": 0.12810000000000005
+    },
+    {
+      "question_id": "LAYA-CUSTOM_ORDER-09",
+      "question": "Apakah ukuran pintu bisa disesuaikan saat pemesanan?",
+      "expected": "custom_order",
+      "predicted": "out_of_scope",
+      "answer_confidence": 0.2168,
+      "margin": 0.0509
+    },
+    {
+      "question_id": "LAYA-CUSTOM_ORDER-10",
+      "question": "Bisa dibuatkan desain etalase sesuai kebutuhan toko?",
+      "expected": "custom_order",
+      "predicted": "product_search",
+      "answer_confidence": 0.4157,
+      "margin": 0.2157
+    },
+    {
+      "question_id": "LAYA-STORE_INFO-02",
+      "question": "Jam operasional toko setiap hari sampai jam berapa?",
+      "expected": "store_info",
+      "predicted": "human_handoff",
+      "answer_confidence": 0.515,
+      "margin": 0.37770000000000004
+    },
+    {
+      "question_id": "LAYA-STORE_INFO-05",
+      "question": "Apakah toko buka pada hari Minggu?",
+      "expected": "store_info",
+      "predicted": "delivery",
+      "answer_confidence": 0.5052,
+      "margin": 0.20139999999999997
+    },
+    {
+      "question_id": "LAYA-STORE_INFO-07",
+      "question": "Bagaimana cara menghubungi admin toko?",
+      "expected": "store_info",
+      "predicted": "human_handoff",
+      "answer_confidence": 0.8516,
+      "margin": 0.8066
+    },
+    {
+      "question_id": "LAYA-HUMAN_HANDOFF-02",
+      "question": "Bisa sambungkan saya ke customer service?",
+      "expected": "human_handoff",
+      "predicted": "delivery",
+      "answer_confidence": 0.5601,
+      "margin": 0.269
+    },
+    {
+      "question_id": "LAYA-HUMAN_HANDOFF-07",
+      "question": "Bisa minta bantuan CS untuk pesanan saya?",
+      "expected": "human_handoff",
+      "predicted": "delivery",
+      "answer_confidence": 0.4041,
+      "margin": 0.1049
+    },
+    {
+      "question_id": "LAYA-HUMAN_HANDOFF-08",
+      "question": "Saya ingin diteruskan ke bagian penjualan.",
+      "expected": "human_handoff",
+      "predicted": "delivery",
+      "answer_confidence": 0.7481,
+      "margin": 0.6302
+    },
+    {
+      "question_id": "LAYA-OUT_OF_SCOPE-01",
+      "question": "Siapa presiden Indonesia saat ini?",
+      "expected": "out_of_scope",
+      "predicted": "human_handoff",
+      "answer_confidence": 0.833,
+      "margin": 0.7838999999999999
+    },
+    {
+      "question_id": "LAYA-OUT_OF_SCOPE-02",
+      "question": "Tolong buatkan resep nasi goreng.",
+      "expected": "out_of_scope",
+      "predicted": "delivery",
+      "answer_confidence": 0.191,
+      "margin": 0.007599999999999996
+    },
+    {
+      "question_id": "LAYA-OUT_OF_SCOPE-03",
+      "question": "Bagaimana cara belajar bahasa Jepang?",
+      "expected": "out_of_scope",
+      "predicted": "clarification",
+      "answer_confidence": 0.9016,
+      "margin": 0.8804
+    },
+    {
+      "question_id": "LAYA-OUT_OF_SCOPE-04",
+      "question": "Apa ibu kota negara Thailand?",
+      "expected": "out_of_scope",
+      "predicted": "store_info",
+      "answer_confidence": 0.6915,
+      "margin": 0.5772
+    },
+    {
+      "question_id": "LAYA-OUT_OF_SCOPE-05",
+      "question": "Bantu saya memperbaiki kode Python.",
+      "expected": "out_of_scope",
+      "predicted": "human_handoff",
+      "answer_confidence": 0.97,
+      "margin": 0.9627
+    },
+    {
+      "question_id": "LAYA-OUT_OF_SCOPE-06",
+      "question": "Ceritakan sejarah Kerajaan Majapahit.",
+      "expected": "out_of_scope",
+      "predicted": "recommendation",
+      "answer_confidence": 0.5402,
+      "margin": 0.389
+    },
+    {
+      "question_id": "LAYA-OUT_OF_SCOPE-07",
+      "question": "Berapa harga saham perusahaan BBCA?",
+      "expected": "out_of_scope",
+      "predicted": "price_stock",
+      "answer_confidence": 0.9793,
+      "margin": 0.9695999999999999
+    },
+    {
+      "question_id": "LAYA-OUT_OF_SCOPE-08",
+      "question": "Bagaimana cara merawat tanaman cabai?",
+      "expected": "out_of_scope",
+      "predicted": "recommendation",
+      "answer_confidence": 0.3591,
+      "margin": 0.1866
+    },
+    {
+      "question_id": "LAYA-OUT_OF_SCOPE-09",
+      "question": "Tolong buatkan puisi tentang hujan.",
+      "expected": "out_of_scope",
+      "predicted": "custom_order",
+      "answer_confidence": 0.8575,
+      "margin": 0.7962
+    },
+    {
+      "question_id": "LAYA-OUT_OF_SCOPE-10",
+      "question": "Apa berita sepak bola terbaru?",
+      "expected": "out_of_scope",
+      "predicted": "delivery",
+      "answer_confidence": 0.3735,
+      "margin": 0.15
+    },
+    {
+      "question_id": "LAYA-CLARIFICATION-01",
+      "question": "Itu bagaimana ya?",
+      "expected": "clarification",
+      "predicted": "greeting",
+      "answer_confidence": 0.8813,
+      "margin": 0.8268
+    },
+    {
+      "question_id": "LAYA-CLARIFICATION-02",
+      "question": "Ada yang seperti kemarin?",
+      "expected": "clarification",
+      "predicted": "greeting",
+      "answer_confidence": 0.4199,
+      "margin": 0.2105
+    },
+    {
+      "question_id": "LAYA-CLARIFICATION-03",
+      "question": "Saya mau yang bagus.",
+      "expected": "clarification",
+      "predicted": "greeting",
+      "answer_confidence": 0.8194,
+      "margin": 0.7526
+    },
+    {
+      "question_id": "LAYA-CLARIFICATION-04",
+      "question": "Bisa dibantu untuk itu?",
+      "expected": "clarification",
+      "predicted": "greeting",
+      "answer_confidence": 0.3747,
+      "margin": 0.05579999999999996
+    },
+    {
+      "question_id": "LAYA-CLARIFICATION-05",
+      "question": "Yang ukuran biasa saja.",
+      "expected": "clarification",
+      "predicted": "greeting",
+      "answer_confidence": 0.51,
+      "margin": 0.32
+    },
+    {
+      "question_id": "LAYA-CLARIFICATION-06",
+      "question": "Kalau begitu bagaimana?",
+      "expected": "clarification",
+      "predicted": "greeting",
+      "answer_confidence": 0.9212,
+      "margin": 0.903
+    },
+    {
+      "question_id": "LAYA-CLARIFICATION-07",
+      "question": "Saya tertarik, yang mana ya?",
+      "expected": "clarification",
+      "predicted": "recommendation",
+      "answer_confidence": 0.4132,
+      "margin": 0.1764
+    },
+    {
+      "question_id": "LAYA-CLARIFICATION-08",
+      "question": "Ada barang itu tidak?",
+      "expected": "clarification",
+      "predicted": "store_info",
+      "answer_confidence": 0.831,
+      "margin": 0.7224999999999999
+    },
+    {
+      "question_id": "LAYA-CLARIFICATION-09",
+      "question": "Mau tanya soal produk.",
+      "expected": "clarification",
+      "predicted": "product_search",
+      "answer_confidence": 0.8873,
+      "margin": 0.8175
+    },
+    {
+      "question_id": "LAYA-CLARIFICATION-10",
+      "question": "Bisa dibuat seperti itu?",
+      "expected": "clarification",
+      "predicted": "store_info",
+      "answer_confidence": 0.4319,
+      "margin": 0.225
+    }
+  ],
+  "label_status": "PROVISIONAL_NEEDS_REVIEW",
+  "evaluation_split": "development"
+}

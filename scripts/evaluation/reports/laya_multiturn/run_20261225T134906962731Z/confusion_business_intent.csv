@@ -1,0 +1,9 @@
+expected,product_search,product_detail,price_stock,recommendation,custom_order,store_info,delivery,none
+product_search,2,0,0,0,0,0,0,0
+product_detail,0,1,0,0,0,4,0,1
+price_stock,3,0,1,0,0,1,0,0
+recommendation,1,0,0,0,0,0,0,0
+custom_order,0,0,0,0,2,0,0,0
+store_info,0,0,0,0,0,0,0,0
+delivery,0,0,0,0,0,0,1,0
+none,1,0,0,0,0,0,0,0

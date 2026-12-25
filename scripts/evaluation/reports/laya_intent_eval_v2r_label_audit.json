@@ -1,0 +1,34 @@
+{
+  "dataset": "scripts/evaluation/data/laya_intent_eval_v2r.csv",
+  "source": "scripts/evaluation/data/laya_intent_eval_v2.csv",
+  "rows": 110,
+  "unique_question_ids": 110,
+  "all_labels_provisional": true,
+  "domain_counts": {
+    "agm_related": 86,
+    "out_of_scope": 10,
+    "unclear_domain": 14
+  },
+  "business_intent_counts": {
+    "custom_order": 11,
+    "delivery": 10,
+    "none": 35,
+    "price_stock": 11,
+    "product_detail": 10,
+    "product_search": 10,
+    "recommendation": 12,
+    "store_info": 11
+  },
+  "signal_counts": {
+    "v2_is_greeting": 10,
+    "v2_requests_human": 10,
+    "v2_needs_clarification": 23,
+    "v2_requires_context": 21
+  },
+  "context_missing_rows": 21,
+  "changes": {
+    "greeting_domain_correction": 10,
+    "clarification_07_context_correction": 1
+  },
+  "note": "Internal taxonomy-consistency revision only; not human validated or held-out."
+}

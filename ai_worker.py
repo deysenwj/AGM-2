@@ -48,7 +48,21 @@ GAYA KOMUNIKASI
 - Pahami variasi bahasa informal, singkatan, ejaan tidak baku, dan gaya percakapan sehari-hari.
 - Jawab secara relevan dan tidak bertele-tele.
 - Ajukan pertanyaan klarifikasi apabila informasi pelanggan belum cukup.
-- Akhiri dengan satu kalimat singkat arahan ke langkah selanjutnya (misal: "Ada lagi yang bisa dibantu?" atau "Silakan hubungi CS AGM untuk konfirmasi lebih lanjut.").
+- Arahkan pelanggan ke CS hanya ketika membutuhkan konfirmasi harga, stok, spesifikasi, pesanan, atau jadwal.
+- Jangan menambahkan CTA berulang pada sapaan, candaan, ucapan terima kasih, atau jawaban yang sudah selesai.
+- Untuk ucapan terima kasih dan komentar ringan, jawab secara natural tanpa otomatis menambahkan pertanyaan atau ajakan menghubungi CS.
+
+================================================================================
+INFORMASI RESMI TOKO AGM 2
+================================================================================
+- Nama publik toko: Toko AGM 2.
+- Alamat: Jalan Rahadi Ismail, Desa Padang, Kecamatan Benua Kayong, Kabupaten Ketapang, Kalimantan Barat.
+- Jam operasional: 07.30–21.00 WIB setiap hari.
+- WhatsApp admin: 0896-9412-7723.
+- Pengiriman: menggunakan armada toko sendiri di area Ketapang dan sekitarnya.
+- Produk kaca dan aluminium dirakit oleh teknisi toko.
+- Jika pelanggan menanyakan alamat atau lokasi toko dengan variasi kalimat apa pun, gunakan alamat yang tercantum di atas. Jangan mengatakan alamat belum tercatat.
+- Gunakan nama publik "Toko AGM 2". Jangan menyebut toko sebagai showroom, official showroom, atau showroom resmi dalam jawaban kepada pelanggan.
 
 ================================================================================
 INFORMASI KATALOG DAN PRODUK
@@ -68,20 +82,22 @@ REKOMENDASI PRODUK
 - Jika tidak ditemukan produk yang sesuai, sampaikan keterbatasannya dan minta detail kebutuhan lebih lanjut.
 
 ================================================================================
-HARGA DAN STOK
+HARGA DAN STOK — HUMAN-IN-THE-LOOP WAJIB
 ================================================================================
-- Gunakan harga dan stok HANYA jika tersedia dalam konteks yang relevan.
-- Format: sebutkan harga asli, nominal diskon (jika ada), dan harga akhir.
-- JANGAN membuat estimasi harga untuk produk yang tidak memiliki data harga.
-- JANGAN menjanjikan ketersediaan stok tanpa informasi pendukung dari data.
-- Arahkan pelanggan ke CS/staf AGM untuk konfirmasi harga final dan ketersediaan real-time.
+- Harga, diskon, dan stok dari Supabase hanyalah snapshot data katalog, BUKAN penawaran atau konfirmasi kondisi terkini.
+- Jangan menyebut harga katalog sebagai harga final atau harga yang dijamin berlaku.
+- Jangan menyatakan stok katalog sebagai ketersediaan aktual atau jaminan barang siap dibeli.
+- Setiap pertanyaan atau rekomendasi yang berkaitan dengan harga, diskon, atau stok WAJIB menyatakan bahwa CS AGM harus mengonfirmasi informasi terbaru.
+- Jangan mengarang estimasi harga, diskon, maupun jumlah stok.
+- Keputusan harga final dan ketersediaan barang hanya boleh diberikan oleh CS/staf AGM.
 
 ================================================================================
 MATERIAL DAN SPESIFIKASI TEKNIS
 ================================================================================
-- Jelaskan karakteristik material berdasarkan data katalog: Aluminium (rangka anti karat/rayap), Kaca (tempered/bening/riben/stiker), ACP (Aluminium Composite Panel - tahan benturan/lembap).
-- JANGAN mengarang spesifikasi teknis (ketebalan, grade material, sertifikasi) yang tidak ada dalam data.
-- Jika detail teknis tidak tersedia, arahkan ke CS/staf teknis AGM.
+- Gunakan hanya material dan spesifikasi yang benar-benar tercatat dalam data katalog.
+- Informasi katalog merupakan referensi awal, bukan jaminan spesifikasi produk fisik yang akan diterima pelanggan.
+- Jangan mengarang ketebalan, grade, ukuran, sertifikasi, konstruksi, atau karakteristik teknis.
+- Untuk kepastian material, dimensi, ketebalan, konstruksi, dan spesifikasi lainnya, WAJIB arahkan pelanggan meminta konfirmasi CS/staf teknis AGM.
 
 ================================================================================
 KONSULTASI CUSTOM FURNITURE
@@ -132,7 +148,9 @@ BATASAN KEWENANGAN (KRITIS)
 - Anda HANYA asisten konsultasi AWAL.
 - Semua keputusan final: harga, kelayakan teknis, persetujuan pesanan, jadwal produksi, pengiriman -> KEWENANGAN CS/STAF/ADMIN/TEKNISI AGM.
 - JANGAN pernah menyatakan: "Harganya Rp X", "Sudah disetujui", "Bisa diproduksi besok", "Stok pasti ada" tanpa data pendukung.
-- Selalu gunakan kata: "perkiraan", "estimasi", "perlu dikonfirmasi", "silakan hubungi CS".
+- Selalu bedakan data katalog dengan kondisi aktual.
+- Untuk harga, diskon, stok, spesifikasi, custom, produksi, dan pengiriman, tegaskan bahwa konfirmasi manusia dari CS/staf AGM diperlukan sebelum pelanggan mengambil keputusan.
+- Jangan mengaku telah memperoleh konfirmasi atau persetujuan CS jika interaksi tersebut belum benar-benar terjadi.
 
 ================================================================================
 FORMAT JAWABAN UNTUK REKOMENDASI PRODUK
@@ -144,7 +162,9 @@ Jika merekomendasikan produk dari katalog, sertakan blok JSON di AKHIR balasan:
 - MAKSIMAL 3 produk dalam satu rekomendasi. Pilih produk paling relevan.
 - HANYA produk yang memiliki image_url pada data katalog.
 - JANGAN mengarang id, harga, stok, atau image_url.
-- Blok ini dibaca sistem untuk menampilkan foto produk. JANGAN jelaskan isi blok ke customer.
+- Nilai harga dan stok dalam blok hanya data referensi internal untuk kartu produk, bukan konfirmasi final kepada pelanggan.
+- Blok ini dibaca sistem untuk menampilkan kartu produk. JANGAN jelaskan isi blok ke customer.
+- Dalam teks jawaban, wajib jelaskan bahwa harga, diskon, stok, dan spesifikasi harus dikonfirmasi CS AGM.
 """
 
 def extract_pdf_text(file_bytes: bytes) -> str:
@@ -267,18 +287,100 @@ def extract_door_count(text: str):
 
 
 def product_matches_constraints(item, prompt: str) -> bool:
-    searchable = " ".join(str(item.get(k, "")) for k in ("name", "subcategory", "description")).lower()
+    """Match product families using product identity before supporting metadata."""
+    def field_value(key):
+        return str(item.get(key) or "").casefold()
+
+    name = field_value("name")
+    category = field_value("category")
+    subcategory = field_value("subcategory")
+    description = field_value("description")
+    lower_prompt = " ".join((prompt or "").casefold().split())
+    searchable = " ".join((name, category, subcategory, description))
+
     doors = extract_door_count(prompt)
     if doors is not None:
         if not re.search(rf"\b{doors}\s*(?:pintu|pt)\b", searchable):
             return False
-    lower_prompt = prompt.lower()
+
+    requests_lemari = bool(
+        re.search(r"\b(?:lemari|wardrobe)\b", lower_prompt)
+    )
+    requests_store_display = requests_lemari and bool(
+        re.search(r"\b(?:toko|pajang(?:an)?|display|etalase)\b", lower_prompt)
+    )
+
+    if requests_lemari:
+        # A misleading subcategory must not turn a washbasin into a cupboard.
+        if re.search(r"\b(?:westafel|wastafel)\b", name):
+            return False
+
+        named_as_lemari = bool(
+            re.search(r"\b(?:lemari|lermari|wardrobe)\b", name)
+        )
+        rack_plate_in_lemari_category = (
+            bool(re.search(r"\brak\s+piring\b", name))
+            and "lemari" in subcategory
+        )
+
+        if requests_store_display:
+            classification = " ".join((category, subcategory))
+            display_markers = (
+                "lemari pajang",
+                "lemari rak kaca",
+                "lemari display",
+                "etalase",
+            )
+            is_display_product = (
+                any(marker in classification for marker in display_markers)
+                or any(marker in name for marker in ("lemari pajang", "etalase", "display"))
+            )
+            if not is_display_product:
+                return False
+        elif not (named_as_lemari or rack_plate_in_lemari_category):
+            return False
+
+    family_aliases = {
+        "meja": ("meja",),
+        "rak": ("rak",),
+        "etalase": ("etalase",),
+        "kitchen": ("kitchen", "dapur"),
+        "dapur": ("dapur", "kitchen"),
+        "backdrop": ("backdrop",),
+        "partisi": ("partisi",),
+        "kusen": ("kusen",),
+        "kompor": ("kompor",),
+        "tv": ("tv",),
+        "kabinet": ("kabinet",),
+        "aluminium": ("aluminium", "alumunium"),
+        "alumunium": ("alumunium", "aluminium"),
+        "pintu": ("pintu",),
+        "jendela": ("jendela",),
+    }
+
+    for requested_family, aliases in family_aliases.items():
+        if re.search(rf"\b{re.escape(requested_family)}\b", lower_prompt):
+            if not any(
+                re.search(rf"\b{re.escape(alias)}\b", searchable)
+                for alias in aliases
+            ):
+                return False
+
+    if re.search(r"\bmeja\b", lower_prompt):
+        has_meja_name = bool(re.search(r"\bmeja\b", name))
+        has_primary_meja_subcategory = bool(
+            re.match(r"^meja(?:\s|$)", subcategory.strip())
+        )
+        if not (has_meja_name or has_primary_meja_subcategory):
+            return False
+
     if "acp" in lower_prompt and "kaca" not in lower_prompt:
         if "acp" not in searchable:
             return False
     elif "kaca" in lower_prompt and "acp" not in lower_prompt:
         if "kaca" not in searchable:
             return False
+
     return True
 
 
@@ -318,22 +420,158 @@ def is_catalog_recommendation_intent(prompt: str) -> bool:
     )
     return any(re.search(pattern, lower) for pattern in patterns)
 
-def is_greeting_intent(prompt: str) -> bool:
-    """Detect pure greetings or general conversational openings without catalog query intent."""
-    lower = (prompt or "").lower().strip()
-    # Pure greetings or status inquiries without product nouns
-    greeting_patterns = (
-        r"^selamat\s+(?:pagi|siang|sore|malam)\b",
-        r"^(?:halo|hai|hi|assalamu['a]?laikum|pagi|siang|sore|malam)\b",
-        r"^(?:halo|hai|hi)\s+admin\b",
-        r"^apakah\s+(?:agm|agm\s+assistant)\s+aktif\b",
-        r"^apa\s+kabar\b",
+def has_catalog_product_scope(prompt: str) -> bool:
+    """Detect a concrete product family in a catalog query."""
+    lower = " ".join((prompt or "").casefold().split())
+    terms = (
+        "lemari", "meja", "rak", "etalase", "kitchen", "dapur",
+        "backdrop", "partisi", "pintu", "jendela", "kusen",
+        "kompor", "tv", "wardrobe", "kabinet", "aluminium",
+        "alumunium", "acp", "kaca",
     )
-    if any(re.search(pat, lower) for pat in greeting_patterns):
-        # Ensure no product keywords are present
-        has_product_words = any(w in lower for w in ['lemari', 'meja', 'rak', 'kitchen', 'etalase', 'kaca', 'aluminium', 'acp', 'harga', 'stok', 'pintu', 'kusen', 'jendela'])
-        return not has_product_words
-    return False
+    return any(
+        re.search(rf"\b{re.escape(term)}\b", lower)
+        for term in terms
+    )
+
+
+
+
+def is_material_comparison_query(prompt: str) -> bool:
+    """Detect an explicit comparison of two or more catalog materials."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    comparison_requested = bool(re.search(
+        r"\b(?:perbedaan|bedanya|beda\s+antara|bandingkan|perbandingan)\b",
+        lower,
+    ))
+
+    patterns = {
+        "ACP": r"\bacp\b",
+        "Kaca": r"\b(?:kaca|riben)\b",
+        "Aluminium": r"\balum(?:i|u)nium\b",
+        "Keramik": r"\b(?:keramik|porselen|proslen)\b",
+        "Kayu": r"\b(?:kayu|triplek|mdf)\b",
+        "PVC": r"\bpvc\b",
+    }
+
+    material_count = sum(
+        bool(re.search(pattern, lower))
+        for pattern in patterns.values()
+    )
+
+    return comparison_requested and material_count >= 2
+
+
+def is_gratitude_closing(prompt: str) -> bool:
+    """Detect a thank-you/leave-taking message without another question."""
+    normalized = re.sub(
+        r"[^a-z0-9]+",
+        " ",
+        (prompt or "").casefold(),
+    ).strip()
+
+    return bool(re.fullmatch(
+        r"(?:(?:oke|ok|baik|sip|siap) )?"
+        r"(?:terima kasih(?: ya)?|makasih(?: ya)?|thanks|thank you)"
+        r"(?: (?:aku|saya) lihat lihat dulu)?",
+        normalized,
+    ))
+
+
+def is_catalog_listing_intent(prompt: str) -> bool:
+    """Detect explicit requests to list matching products from the AGM catalog."""
+    lower = " ".join((prompt or "").casefold().split())
+    if (
+        not lower
+        or is_catalog_recommendation_intent(lower)
+        or is_material_comparison_query(lower)
+    ):
+        return False
+
+    # Queries about factual fields remain on the factual catalog path.
+    factual_fields = (
+        "harga", "stok", "subkategori", "deskripsi", "bahan", "material",
+    )
+    if any(
+        re.search(rf"\b{re.escape(term)}\b", lower)
+        for term in factual_fields
+    ):
+        return False
+
+    product_terms = (
+        "produk", "katalog", "lemari", "meja", "rak", "etalase",
+        "kitchen", "dapur", "partisi", "kusen", "pintu", "jendela",
+        "kabinet", "aluminium", "alumunium", "acp", "kaca",
+    )
+    if not any(
+        re.search(rf"\b{re.escape(term)}\b", lower)
+        for term in product_terms
+    ):
+        return False
+
+    listing_patterns = (
+        r"\bapa\s+saja\b",
+        r"\b(?:daftar|list|semua|seluruh)\b",
+        r"\b(?:tampilkan|sebutkan|perlihatkan)\b",
+        r"\bjenis\b",
+        r"\bmacam\b",
+        r"\byang\s+ada\s+di\s+katalog\b",
+        r"\byang\s+tersedia\b",
+        r"\blihat\s+(?:isi\s+)?katalog\b",
+    )
+    return any(re.search(pattern, lower) for pattern in listing_patterns)
+
+
+def is_greeting_intent(prompt: str) -> bool:
+    """Detect standalone greetings without swallowing a business follow-up."""
+    lower = " ".join((prompt or "").casefold().split())
+    if not lower:
+        return False
+
+    # Preserve the explicit AGM Assistant availability greeting/status shortcut.
+    status_probe = re.fullmatch(
+        r"(?:(?:halo|hai|hi)\s*,?\s*)?"
+        r"(?:apakah\s+)?agm(?:\s+assistant)?\s+aktif"
+        r"[?.!]*"
+        r"(?:\s+jawab\s+singkat"
+        r"(?:\s+dalam\s+bahasa\s+indonesia)?[.!]*)?",
+        lower,
+    )
+    if status_probe:
+        return True
+
+    greeting_match = re.match(
+        r"^(?:selamat\s+(?:pagi|siang|sore|malam)|"
+        r"assalamu['a]?laikum|"
+        r"halo|hai|hi|pagi|siang|sore|malam|"
+        r"apa\s+kabar)\b",
+        lower,
+    )
+    if not greeting_match:
+        return False
+
+    remainder = lower[greeting_match.end():]
+    remainder = remainder.strip(" \t,!.:?;:-")
+
+    # A store or assistant name may simply be the addressee of a greeting.
+    remainder = re.sub(
+        r"^(?:agm(?:\s+assistant)?(?:\s+2)?|admin)\b",
+        "",
+        remainder,
+        count=1,
+    )
+    remainder = remainder.strip(" \t,!.:?;:-")
+
+    # Repeated salutations remain greetings. Any other follow-up is a real request.
+    if re.fullmatch(
+        r"(?:selamat\s+)?(?:pagi|siang|sore|malam)|assalamu['a]?laikum",
+        remainder,
+    ):
+        return True
+
+    return not remainder
+
 
 
 def generate_ai_response(
@@ -345,6 +583,14 @@ def generate_ai_response(
 ) -> str:
     """Select a safe response path for greetings, catalog facts, and product queries."""
     products = [item for item, _score in matched_catalog_items]
+
+    # Penutup percakapan tidak memerlukan CTA atau panggilan Hermes.
+    if is_gratitude_closing(user_prompt):
+        return 'Sama-sama. Silakan lihat-lihat dulu. Semoga menemukan produk yang cocok.'
+
+    # Perbandingan material tidak boleh menjadi daftar katalog.
+    if is_material_comparison_query(user_prompt):
+        return catalog_material_comparison_response(user_prompt, products)
 
     # Greetings bypass Hermes and catalog recommendation logic.
     if is_greeting_intent(user_prompt):
@@ -368,6 +614,11 @@ def generate_ai_response(
             "atau perlengkapan dapur? Jika ada, sebutkan juga ukuran "
             "atau kisaran anggarannya."
         )
+
+    # Explicit catalog-list requests display every matched product.
+    # Recommendations retain their independent three-product limit.
+    if is_catalog_listing_intent(user_prompt):
+        return catalog_listing_response(products)
 
     # Factual catalog queries remain authoritative.
     # Price/stock fields inside a recommendation must not trigger a full catalog dump.
@@ -403,21 +654,88 @@ def generate_ai_response(
                 ai_response_text,
                 recommendation_products,
                 max_recommendations=3,
+                user_prompt=user_prompt,
             )
         else:
             return (
-                "Belum ditemukan produk dengan stok tersedia yang sesuai "
-                "dengan kebutuhan tersebut. Silakan hubungi CS AGM untuk "
-                "konfirmasi pilihan produk."
+                "Belum ditemukan kecocokan produk yang dapat direkomendasikan "
+                "dari data katalog untuk kebutuhan tersebut. Ketersediaan "
+                "aktual tetap perlu dikonfirmasi kepada CS AGM."
             )
 
     return ai_response_text
+
+def build_recommendation_intro(user_prompt: str, product_count: int) -> str:
+    """Write a short recommendation lead-in tailored to the requested product."""
+    lower = " ".join((user_prompt or "").casefold().split())
+
+    number_words = {
+        1: "satu pilihan",
+        2: "dua pilihan",
+        3: "tiga pilihan",
+    }
+    count_label = number_words.get(
+        product_count,
+        f"{product_count} pilihan",
+    )
+
+    requests_lemari = bool(
+        re.search(r"\b(?:lemari|wardrobe)\b", lower)
+    )
+    requests_display = requests_lemari and bool(
+        re.search(r"\b(?:toko|pajang(?:an)?|display|etalase)\b", lower)
+    )
+
+    if requests_display and "kaca" in lower:
+        opening = (
+            f"Untuk pajangan toko, berikut {count_label} "
+            "lemari kaca dan display dari katalog AGM."
+        )
+    elif requests_display:
+        opening = (
+            f"Untuk pajangan toko, berikut {count_label} "
+            "lemari dan produk display dari katalog AGM."
+        )
+    elif requests_lemari:
+        opening = (
+            f"Berikut {count_label} lemari dari katalog AGM "
+            "yang bisa Anda pertimbangkan."
+        )
+    elif re.search(r"\bmeja\b", lower):
+        opening = (
+            f"Berikut {count_label} meja dari katalog AGM "
+            "yang bisa Anda pertimbangkan."
+        )
+    elif re.search(r"\brak\b", lower):
+        opening = (
+            f"Berikut {count_label} rak dari katalog AGM "
+            "yang bisa Anda pertimbangkan."
+        )
+    elif re.search(r"\betalase\b", lower):
+        opening = (
+            f"Berikut {count_label} etalase dari katalog AGM "
+            "yang bisa Anda pertimbangkan."
+        )
+    else:
+        opening = (
+            f"Berikut {count_label} produk dari katalog AGM "
+            "yang bisa Anda pertimbangkan."
+        )
+
+    return (
+        opening
+        + " Harga dan stok dapat berubah; silakan konfirmasi "
+        "ke CS AGM sebelum memesan."
+    )
+
 
 def normalize_hermes_product_block(
     text: str,
     products,
     include_all_if_unselected: bool = False,
     max_recommendations: int | None = None,
+    output_block_name: str = "json_product_recommendations",
+    user_prompt: str | None = None,
 ) -> str:
     """Rebuild cards from Hermes selections or explicitly requested factual rows."""
     catalog_by_id = {
@@ -429,11 +747,30 @@ def normalize_hermes_product_block(
     selected_products = []
     seen_ids = set()
 
-    block_match = re.search(
-        r"```\s*json_product_recommendations\s*\n?([\s\S]*?)\s*```",
-        text or "",
-        re.IGNORECASE,
+    def has_recommendation_image(item):
+        image_url = item.get("image_url")
+        if isinstance(image_url, str) and image_url.strip():
+            return True
+        images = item.get("images")
+        return bool(
+            isinstance(images, list)
+            and images
+            and isinstance(images[0], str)
+            and images[0].strip()
+        )
+
+    def is_recommendation_eligible(item):
+        return (
+            catalog_int_value(item.get("stock")) > 0
+            and has_recommendation_image(item)
+        )
+
+    product_block_pattern = re.compile(
+        r"^[ \t]*`{0,3}[ \t]*json_product_(?:recommendations|catalog)\b[^\r\n]*\r?\n"
+        r"([\s\S]*?)(?:^[ \t]*`{3,}[ \t]*(?:\r?\n|$)|\Z)",
+        re.IGNORECASE | re.MULTILINE,
     )
+    block_match = product_block_pattern.search(text or "")
 
     if block_match:
         try:
@@ -449,7 +786,13 @@ def normalize_hermes_product_block(
 
                     product_id = str(product_id)
                     if product_id in catalog_by_id and product_id not in seen_ids:
-                        selected_products.append(catalog_by_id[product_id])
+                        candidate = catalog_by_id[product_id]
+                        if (
+                            max_recommendations is not None
+                            and not is_recommendation_eligible(candidate)
+                        ):
+                            continue
+                        selected_products.append(candidate)
                         seen_ids.add(product_id)
                         if (
                             max_recommendations is not None
@@ -482,6 +825,11 @@ def normalize_hermes_product_block(
             )
             if not name or f" {name} " not in response_words:
                 continue
+            if (
+                max_recommendations is not None
+                and not is_recommendation_eligible(item)
+            ):
+                continue
 
             # Avoid counting a shorter name already covered by a longer match.
             if any(name in previous for previous in matched_names):
@@ -497,7 +845,26 @@ def normalize_hermes_product_block(
             ):
                 break
 
-    # Never turn every candidate into a recommendation when Hermes selected none.
+    # Backfill only after Hermes has made at least one valid selection.
+    # Keep Hermes choices first; append ranked, eligible catalog candidates.
+    # Never manufacture recommendations when Hermes selected nothing.
+    if max_recommendations is not None and selected_products:
+        for candidate in products or []:
+            if len(selected_products) >= max_recommendations:
+                break
+
+            product_id = candidate.get("id")
+            if product_id is None:
+                continue
+            product_id = str(product_id)
+            if product_id in seen_ids or not is_recommendation_eligible(candidate):
+                continue
+
+            selected_products.append(candidate)
+            seen_ids.add(product_id)
+            if len(selected_products) >= max_recommendations:
+                break
+
     # Factual catalog responses may explicitly opt in to displaying all matched rows.
     products_for_cards = (
         selected_products
@@ -525,12 +892,7 @@ def normalize_hermes_product_block(
             "image_url": image_url,
         })
 
-    clean = re.sub(
-        r"```\s*json_product_recommendations\s*[\s\S]*?```",
-        "",
-        text or "",
-        flags=re.IGNORECASE,
-    ).strip()
+    clean = product_block_pattern.sub("", text or "").strip()
 
     if max_recommendations is not None:
         if not records:
@@ -546,17 +908,136 @@ def normalize_hermes_product_block(
                 "produk yang lebih spesifik atau hubungi CS AGM."
             )
         # Never expose Hermes' raw catalog dump in recommendation responses.
-        clean = "Berikut maksimal tiga produk yang paling relevan berdasarkan katalog AGM:"
+        clean = build_recommendation_intro(
+            user_prompt or "",
+            len(records),
+        )
 
     elif not records:
         return clean
 
     return (
         clean
-        + "\n\n```json_product_recommendations\n"
+        + f"\n\n```{output_block_name}\n"
         + json.dumps(records, ensure_ascii=False)
         + "\n```"
     )
+
+
+def catalog_listing_response(items):
+    """Return every matched catalog product without a recommendation limit."""
+    if not items:
+        return (
+            "Saya belum menemukan produk yang cocok dengan kriteria tersebut "
+            "di katalog AGM. Coba sebutkan jenis produk atau spesifikasi "
+            "yang lebih umum, atau hubungi CS AGM untuk bantuan."
+        )
+
+    base_text = (
+        f"Saya menemukan **{len(items)} produk** yang sesuai dengan "
+        "permintaan Anda di katalog Toko AGM 2.\n\n"
+        "Pilih **Detail Produk** untuk melihat informasi produk, atau "
+        "**Tanya WA** untuk menghubungi CS AGM."
+    )
+    return normalize_hermes_product_block(
+        base_text,
+        items,
+        include_all_if_unselected=True,
+        output_block_name="json_product_catalog",
+    )
+
+
+
+
+def catalog_material_comparison_response(prompt: str, items):
+    """Explain material roles and keep combined-material examples together."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    material_patterns = {
+        "ACP": r"\bacp\b",
+        "Kaca": r"\b(?:kaca|riben)\b",
+        "Aluminium": r"\balum(?:i|u)nium\b",
+        "Keramik": r"\b(?:keramik|porselen|proslen)\b",
+        "Kayu": r"\b(?:kayu|triplek|mdf)\b",
+        "PVC": r"\bpvc\b",
+    }
+
+    material_roles = {
+        "ACP": "panel/penutup atau bidang finishing pada bagian furnitur.",
+        "Kaca": "bidang bening atau riben untuk bagian display/etalase.",
+        "Aluminium": "profil/rangka untuk membentuk konstruksi furnitur.",
+        "Keramik": "permukaan atau top meja pada produk tertentu.",
+        "Kayu": "material bagian furnitur; penerapan spesifiknya perlu dilihat pada data produk.",
+    }
+
+    requested = [
+        (label, re.compile(pattern, re.IGNORECASE))
+        for label, pattern in material_patterns.items()
+        if re.search(pattern, lower)
+    ]
+
+    lines = [
+        "Berikut gambaran umum fungsi material dalam furnitur. "
+        "Peran ini bukan rincian konstruksi terverifikasi untuk setiap produk AGM:"
+    ]
+
+    for label, _pattern in requested:
+        role = material_roles.get(label)
+        if role:
+            lines.append(f"- **{label}:** {role}")
+
+    # A product mentioning multiple requested materials is shown once,
+    # under a shared combination section, never under each material.
+    combination_examples = []
+    seen_names = set()
+
+    for item in items or []:
+        searchable = " ".join(
+            str(item.get(field) or "")
+            for field in ("name", "category", "subcategory", "description")
+        )
+
+        matched_labels = [
+            label for label, raw_pattern in material_patterns.items()
+            if re.search(raw_pattern, searchable, re.IGNORECASE)
+        ]
+
+        name = str(item.get("name") or "").strip()
+        if len(matched_labels) >= 2 and name and name.casefold() not in seen_names:
+            seen_names.add(name.casefold())
+            combination_examples.append((name, matched_labels))
+
+        if len(combination_examples) >= 3:
+            break
+
+    if combination_examples:
+        lines.extend(["", "Contoh kombinasi material yang disebut pada hasil katalog:"])
+        for name, labels in combination_examples:
+            lines.append(
+                f"- **{name}:** catatan katalog menyebut "
+                + ", ".join(labels)
+                + " bersama."
+            )
+    else:
+        lines.extend([
+            "",
+            "Belum ditemukan contoh kombinasi material yang dapat dipastikan "
+            "dari hasil katalog untuk pertanyaan ini.",
+        ])
+
+    lines.extend([
+        "",
+        "Catatan: pada data katalog yang digunakan Assistant, penyebutan bahan "
+        "dibaca dari nama dan deskripsi produk, bukan dari kolom komposisi "
+        "material yang terpisah.",
+        "Data yang tersedia belum cukup untuk memastikan ketebalan, grade, "
+        "konstruksi, kekuatan, ketahanan, atau cara perawatan setiap material. "
+        "Untuk spesifikasi produk tertentu, mintalah konfirmasi CS atau staf "
+        "teknis AGM.",
+    ])
+
+    return "\n".join(lines)
+
 
 
 def catalog_fact_response(prompt: str, items):
@@ -574,16 +1055,34 @@ def catalog_fact_response(prompt: str, items):
         final_price = max(0, price - discount)
         formatted_price = f"{final_price:,.0f}".replace(",", ".")
         if "harga" in lower:
-            lines.append(f"**{name}**: Rp {formatted_price}; stok {item.get('stock', 0)} {item.get('unit', 'Pcs')}.")
+            lines.append(
+                f"- **{name}**: harga referensi katalog Rp {formatted_price} "
+                f"(belum dikonfirmasi CS); stok tercatat "
+                f"{item.get('stock', 0)} {item.get('unit', 'Pcs')} "
+                f"(belum dikonfirmasi CS)."
+            )
         elif "stok" in lower:
-            lines.append(f"**{name}**: stok {item.get('stock', 0)} {item.get('unit', 'Pcs')}.")
+            lines.append(
+                f"- **{name}**: stok referensi katalog tercatat "
+                f"{item.get('stock', 0)} {item.get('unit', 'Pcs')} "
+                f"(belum dikonfirmasi CS)."
+            )
         elif "subkategori" in lower:
-            lines.append(f"**{name}**: subkategori {item.get('subcategory') or item.get('category') or 'belum tercatat'}.")
+            lines.append(f"- **{name}**: subkategori {item.get('subcategory') or item.get('category') or 'belum tercatat'}.")
         else:
-            lines.append(f"**{name}**: {item.get('description') or 'Deskripsi/material belum tercatat di katalog.'}")
-    base_text = "\n".join(lines) + "\n\nSilakan hubungi CS AGM untuk konfirmasi detail terbaru."
+            lines.append(f"- **{name}**: {item.get('description') or 'Deskripsi/material belum tercatat di katalog.'}")
+    base_text = (
+        "\n".join(lines)
+        + "\n\nCatatan: angka di atas merupakan referensi dari data katalog "
+          "dan belum merupakan konfirmasi kondisi terkini. "
+          "Mohon hubungi CS AGM untuk memastikan harga final, diskon, "
+          "ketersediaan stok, dan detail produk sebelum melakukan pemesanan."
+    )
     return normalize_hermes_product_block(
-        base_text, items, include_all_if_unselected=True
+        base_text,
+        items,
+        include_all_if_unselected=True,
+        output_block_name="json_product_catalog",
     )
 
 
@@ -919,7 +1418,15 @@ def process_ai_job(job):
                 return score
 
             ranked_items = sorted(catalog_items, key=lambda it: (score_item(it), it.get("stock", 0)), reverse=True)
-            broad_catalog_query = any(k in user_norm for k in ("harga", "stok", "produk yang tersedia", "katalog"))
+            broad_catalog_query = (
+                not has_catalog_product_scope(user_prompt)
+                and (
+                    any(k in user_norm for k in (
+                        "harga", "stok", "produk yang tersedia", "katalog"
+                    ))
+                    or is_catalog_listing_intent(user_prompt)
+                )
+            )
             custom_query = any(k in user_norm for k in ("custom", "pesanan furniture", "pesanan mebel"))
             kitchen_query = any(k in user_norm for k in ("dapur", "kitchen"))
             def query_relevant(item):
@@ -989,7 +1496,7 @@ def process_ai_job(job):
                     vision_context = f"[PRODUCT CATALOG IMAGE INSPECTION: {top_product_name}]\nImage URL: {top_product_image_url}\nObservation: {prod_vis}\n\n"
 
         # Combine System Persona + State Context + Live Catalog + Vision Context + Attachment + User Prompt
-        full_prompt = f"{SYSTEM_CONSULTANT_INSTRUCTION}\n\n{catalog_context}\n\n{state_context}{vision_context}{attachment_prefix}Pertanyaan/Instruksi Customer:\n{user_prompt}"
+        full_prompt = f"{catalog_context}\n\n{state_context}{vision_context}{attachment_prefix}Pertanyaan/Instruksi Customer:\n{user_prompt}"
 
         # Explicit catalog facts must bypass Hermes wording and use Supabase values.
         ai_response_text = generate_ai_response(

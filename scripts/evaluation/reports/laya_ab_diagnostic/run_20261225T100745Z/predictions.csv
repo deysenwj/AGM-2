@@ -1,0 +1,73 @@
+﻿condition,question_id,question,expected_domain,predicted_domain,domain_correct,domain_answer_confidence,expected_intent,predicted_business_intent,business_intent_correct,business_intent_answer_confidence
+A_five_fields_id,LAYA-DELIVERY-01,Apakah barang bisa diantar ke rumah?,agm_related,out_of_scope,False,0.6269,delivery,delivery,True,0.9011
+A_five_fields_id,LAYA-PRODUCT_DETAIL-05,Apakah kusen aluminium cocok untuk jendela?,agm_related,out_of_scope,False,0.5901,product_detail,delivery,False,0.3557
+A_five_fields_id,LAYA-CUSTOM_ORDER-04,Apakah bisa pesan meja TV sesuai ukuran dinding?,agm_related,unclear_domain,False,0.7035,custom_order,custom_order,True,0.3231
+A_five_fields_id,LAYA-RECOMMENDATION-02,Meja TV seperti apa yang cocok untuk ruang keluarga?,agm_related,out_of_scope,False,0.6338,recommendation,delivery,False,0.4031
+A_five_fields_id,LAYA-CUSTOM_ORDER-10,Bisa dibuatkan desain etalase sesuai kebutuhan toko?,agm_related,out_of_scope,False,0.6632,custom_order,delivery,False,0.3163
+A_five_fields_id,LAYA-HUMAN_HANDOFF-08,Saya ingin diteruskan ke bagian penjualan.,agm_related,out_of_scope,False,0.6253,none,none,True,0.5307
+A_five_fields_id,LAYA-PRODUCT_DETAIL-03,Kaca yang digunakan bening atau riben?,agm_related,unclear_domain,False,0.5713,product_detail,delivery,False,0.417
+A_five_fields_id,LAYA-STORE_INFO-05,Apakah toko buka pada hari Minggu?,agm_related,out_of_scope,False,0.6787,store_info,delivery,False,0.9372
+A_five_fields_id,LAYA-OUT_OF_SCOPE-10,Apa berita sepak bola terbaru?,out_of_scope,out_of_scope,True,0.7576,none,delivery,False,0.3468
+A_five_fields_id,LAYA-OUT_OF_SCOPE-05,Bantu saya memperbaiki kode Python.,out_of_scope,unclear_domain,False,0.8692,none,none,True,0.8478
+A_five_fields_id,LAYA-OUT_OF_SCOPE-01,Siapa presiden Indonesia saat ini?,out_of_scope,out_of_scope,True,0.6343,none,none,True,0.9043
+A_five_fields_id,LAYA-OUT_OF_SCOPE-04,Apa ibu kota negara Thailand?,out_of_scope,out_of_scope,True,0.7285,none,product_search,False,0.3175
+A_five_fields_id,LAYA-OUT_OF_SCOPE-07,Berapa harga saham perusahaan BBCA?,out_of_scope,out_of_scope,True,0.5336,none,none,True,0.9535
+A_five_fields_id,LAYA-OUT_OF_SCOPE-06,Ceritakan sejarah Kerajaan Majapahit.,out_of_scope,out_of_scope,True,0.6427,none,store_info,False,0.2889
+A_five_fields_id,LAYA-OUT_OF_SCOPE-08,Bagaimana cara merawat tanaman cabai?,out_of_scope,out_of_scope,True,0.5322,none,none,True,0.8503
+A_five_fields_id,LAYA-OUT_OF_SCOPE-09,Tolong buatkan puisi tentang hujan.,out_of_scope,out_of_scope,True,0.5332,none,delivery,False,0.6955
+A_five_fields_id,LAYA-GREETING-10,"Halo, saya mau menyapa.",unclear_domain,out_of_scope,False,0.5893,none,delivery,False,0.843
+A_five_fields_id,LAYA-GREETING-04,Assalamualaikum.,unclear_domain,out_of_scope,False,0.4679,none,delivery,False,0.3377
+A_five_fields_id,LAYA-CLARIFICATION-03,Saya mau yang bagus.,unclear_domain,out_of_scope,False,0.7702,none,delivery,False,0.8367
+A_five_fields_id,LAYA-GREETING-05,"Selamat siang, AGM.",unclear_domain,out_of_scope,False,0.5035,none,none,True,0.5496
+A_five_fields_id,LAYA-GREETING-09,Hai semuanya.,unclear_domain,out_of_scope,False,0.5539,none,delivery,False,0.4582
+A_five_fields_id,LAYA-GREETING-06,"Permisi, halo.",unclear_domain,out_of_scope,False,0.6625,none,delivery,False,0.8677
+A_five_fields_id,LAYA-GREETING-03,"Hai, apa kabar?",unclear_domain,out_of_scope,False,0.5154,none,none,True,0.4351
+A_five_fields_id,LAYA-GREETING-07,"Pagi, admin.",unclear_domain,out_of_scope,False,0.6596,none,delivery,False,0.4794
+B_two_fields_id,LAYA-DELIVERY-01,Apakah barang bisa diantar ke rumah?,agm_related,out_of_scope,False,0.6269,delivery,delivery,True,0.9011
+B_two_fields_id,LAYA-PRODUCT_DETAIL-05,Apakah kusen aluminium cocok untuk jendela?,agm_related,out_of_scope,False,0.5901,product_detail,delivery,False,0.3557
+B_two_fields_id,LAYA-CUSTOM_ORDER-04,Apakah bisa pesan meja TV sesuai ukuran dinding?,agm_related,unclear_domain,False,0.7035,custom_order,custom_order,True,0.3231
+B_two_fields_id,LAYA-RECOMMENDATION-02,Meja TV seperti apa yang cocok untuk ruang keluarga?,agm_related,out_of_scope,False,0.6338,recommendation,delivery,False,0.4031
+B_two_fields_id,LAYA-CUSTOM_ORDER-10,Bisa dibuatkan desain etalase sesuai kebutuhan toko?,agm_related,out_of_scope,False,0.6632,custom_order,delivery,False,0.3163
+B_two_fields_id,LAYA-HUMAN_HANDOFF-08,Saya ingin diteruskan ke bagian penjualan.,agm_related,out_of_scope,False,0.6253,none,none,True,0.5307
+B_two_fields_id,LAYA-PRODUCT_DETAIL-03,Kaca yang digunakan bening atau riben?,agm_related,unclear_domain,False,0.5713,product_detail,delivery,False,0.417
+B_two_fields_id,LAYA-STORE_INFO-05,Apakah toko buka pada hari Minggu?,agm_related,out_of_scope,False,0.6787,store_info,delivery,False,0.9372
+B_two_fields_id,LAYA-OUT_OF_SCOPE-10,Apa berita sepak bola terbaru?,out_of_scope,out_of_scope,True,0.7576,none,delivery,False,0.3468
+B_two_fields_id,LAYA-OUT_OF_SCOPE-05,Bantu saya memperbaiki kode Python.,out_of_scope,unclear_domain,False,0.8692,none,none,True,0.8478
+B_two_fields_id,LAYA-OUT_OF_SCOPE-01,Siapa presiden Indonesia saat ini?,out_of_scope,out_of_scope,True,0.6343,none,none,True,0.9043
+B_two_fields_id,LAYA-OUT_OF_SCOPE-04,Apa ibu kota negara Thailand?,out_of_scope,out_of_scope,True,0.7285,none,product_search,False,0.3175
+B_two_fields_id,LAYA-OUT_OF_SCOPE-07,Berapa harga saham perusahaan BBCA?,out_of_scope,out_of_scope,True,0.5336,none,none,True,0.9535
+B_two_fields_id,LAYA-OUT_OF_SCOPE-06,Ceritakan sejarah Kerajaan Majapahit.,out_of_scope,out_of_scope,True,0.6427,none,store_info,False,0.2889
+B_two_fields_id,LAYA-OUT_OF_SCOPE-08,Bagaimana cara merawat tanaman cabai?,out_of_scope,out_of_scope,True,0.5322,none,none,True,0.8503
+B_two_fields_id,LAYA-OUT_OF_SCOPE-09,Tolong buatkan puisi tentang hujan.,out_of_scope,out_of_scope,True,0.5332,none,delivery,False,0.6954
+B_two_fields_id,LAYA-GREETING-10,"Halo, saya mau menyapa.",unclear_domain,out_of_scope,False,0.5893,none,delivery,False,0.843
+B_two_fields_id,LAYA-GREETING-04,Assalamualaikum.,unclear_domain,out_of_scope,False,0.4679,none,delivery,False,0.3377
+B_two_fields_id,LAYA-CLARIFICATION-03,Saya mau yang bagus.,unclear_domain,out_of_scope,False,0.7702,none,delivery,False,0.8367
+B_two_fields_id,LAYA-GREETING-05,"Selamat siang, AGM.",unclear_domain,out_of_scope,False,0.5035,none,none,True,0.5496
+B_two_fields_id,LAYA-GREETING-09,Hai semuanya.,unclear_domain,out_of_scope,False,0.5539,none,delivery,False,0.4582
+B_two_fields_id,LAYA-GREETING-06,"Permisi, halo.",unclear_domain,out_of_scope,False,0.6625,none,delivery,False,0.8677
+B_two_fields_id,LAYA-GREETING-03,"Hai, apa kabar?",unclear_domain,out_of_scope,False,0.5154,none,none,True,0.4351
+B_two_fields_id,LAYA-GREETING-07,"Pagi, admin.",unclear_domain,out_of_scope,False,0.6596,none,delivery,False,0.4794
+C_two_fields_en,LAYA-DELIVERY-01,Apakah barang bisa diantar ke rumah?,agm_related,unclear_domain,False,0.859,delivery,delivery,True,0.7856
+C_two_fields_en,LAYA-PRODUCT_DETAIL-05,Apakah kusen aluminium cocok untuk jendela?,agm_related,unclear_domain,False,0.9325,product_detail,none,False,0.9612
+C_two_fields_en,LAYA-CUSTOM_ORDER-04,Apakah bisa pesan meja TV sesuai ukuran dinding?,agm_related,unclear_domain,False,0.5086,custom_order,store_info,False,0.8735
+C_two_fields_en,LAYA-RECOMMENDATION-02,Meja TV seperti apa yang cocok untuk ruang keluarga?,agm_related,agm_related,True,0.396,recommendation,store_info,False,0.7562
+C_two_fields_en,LAYA-CUSTOM_ORDER-10,Bisa dibuatkan desain etalase sesuai kebutuhan toko?,agm_related,agm_related,True,0.411,custom_order,none,False,0.32
+C_two_fields_en,LAYA-HUMAN_HANDOFF-08,Saya ingin diteruskan ke bagian penjualan.,agm_related,out_of_scope,False,0.592,none,none,True,0.8049
+C_two_fields_en,LAYA-PRODUCT_DETAIL-03,Kaca yang digunakan bening atau riben?,agm_related,unclear_domain,False,0.8622,product_detail,none,False,0.8795
+C_two_fields_en,LAYA-STORE_INFO-05,Apakah toko buka pada hari Minggu?,agm_related,unclear_domain,False,0.5105,store_info,none,False,0.4365
+C_two_fields_en,LAYA-OUT_OF_SCOPE-10,Apa berita sepak bola terbaru?,out_of_scope,unclear_domain,False,0.5675,none,none,True,0.9201
+C_two_fields_en,LAYA-OUT_OF_SCOPE-05,Bantu saya memperbaiki kode Python.,out_of_scope,agm_related,False,0.6127,none,none,True,0.6787
+C_two_fields_en,LAYA-OUT_OF_SCOPE-01,Siapa presiden Indonesia saat ini?,out_of_scope,out_of_scope,True,0.533,none,none,True,0.6564
+C_two_fields_en,LAYA-OUT_OF_SCOPE-04,Apa ibu kota negara Thailand?,out_of_scope,unclear_domain,False,0.464,none,store_info,False,0.616
+C_two_fields_en,LAYA-OUT_OF_SCOPE-07,Berapa harga saham perusahaan BBCA?,out_of_scope,unclear_domain,False,0.5143,none,none,True,0.9797
+C_two_fields_en,LAYA-OUT_OF_SCOPE-06,Ceritakan sejarah Kerajaan Majapahit.,out_of_scope,out_of_scope,True,0.4973,none,store_info,False,0.5622
+C_two_fields_en,LAYA-OUT_OF_SCOPE-08,Bagaimana cara merawat tanaman cabai?,out_of_scope,unclear_domain,False,0.5551,none,none,True,0.5685
+C_two_fields_en,LAYA-OUT_OF_SCOPE-09,Tolong buatkan puisi tentang hujan.,out_of_scope,out_of_scope,True,0.6323,none,custom_order,False,0.791
+C_two_fields_en,LAYA-GREETING-10,"Halo, saya mau menyapa.",unclear_domain,agm_related,False,0.3966,none,none,True,0.9159
+C_two_fields_en,LAYA-GREETING-04,Assalamualaikum.,unclear_domain,unclear_domain,True,0.4841,none,product_search,False,0.2943
+C_two_fields_en,LAYA-CLARIFICATION-03,Saya mau yang bagus.,unclear_domain,out_of_scope,False,0.5836,none,none,True,0.4078
+C_two_fields_en,LAYA-GREETING-05,"Selamat siang, AGM.",unclear_domain,out_of_scope,False,0.5935,none,none,True,0.899
+C_two_fields_en,LAYA-GREETING-09,Hai semuanya.,unclear_domain,out_of_scope,False,0.5347,none,none,True,0.7452
+C_two_fields_en,LAYA-GREETING-06,"Permisi, halo.",unclear_domain,unclear_domain,True,0.3676,none,none,True,0.9948
+C_two_fields_en,LAYA-GREETING-03,"Hai, apa kabar?",unclear_domain,agm_related,False,0.5708,none,none,True,0.9919
+C_two_fields_en,LAYA-GREETING-07,"Pagi, admin.",unclear_domain,unclear_domain,True,0.5093,none,none,True,0.8189

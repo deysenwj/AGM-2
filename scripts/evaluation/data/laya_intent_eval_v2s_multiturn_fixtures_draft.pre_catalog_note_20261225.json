@@ -1,0 +1,1027 @@
+{
+  "schema_version": "1.0",
+  "status": "DRAFT_FOR_MULTITURN_REVIEW",
+  "created_for": "AGM Assistant Laya v2s multi-turn evaluation",
+  "source_dataset": "scripts/evaluation/data/laya_intent_eval_v2s.csv",
+  "source_catalog": "scripts/evaluation/data/raw_catalog.json",
+  "source_dataset_sha256": "44b4032440f9d6340205fd4ab59bd1953eb8d03e8a0c792745fbab9bbdc0c8eb",
+  "source_catalog_product_count": 82,
+  "fixture_count": 18,
+  "synthetic_conversation_context": true,
+  "catalog_facts_projected_from_local_snapshot": true,
+  "notes": [
+    "All conversation history in these fixtures is synthetic.",
+    "Original target utterances are copied exactly from the source dataset.",
+    "Contextual labels are proposals and are not human-approved.",
+    "Missing catalog facts must not be invented.",
+    "Missing rolling-door entry in the local snapshot does not prove store unavailability.",
+    "Price and stock values are intentionally excluded from fixture data."
+  ],
+  "fixtures": [
+    {
+      "fixture_id": "MT-LAYA-PRODUCT_DETAIL-01",
+      "source_question_id": "LAYA-PRODUCT_DETAIL-01",
+      "context_session": "same_session",
+      "source_question_text": "Apa bahan utama lemari pakaian ini?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya melihat Lemari pakaian 2 pt sleding oval di katalog.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Deskripsi katalog produk itu mencantumkan bahan alumunium acp.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Apa bahan utama lemari pakaian ini?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "ba32c6d8-ec57-45a3-a137-b9b18047ad45",
+          "name": "Lemari pakaian 2 pt sleding oval",
+          "category": "furniture",
+          "subcategory": "Lemari pakaian",
+          "description": "Bahan alumunium acp"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_detail",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_detail",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Produk sudah teridentifikasi dan informasi bahan tersedia pada deskripsi katalog.",
+      "response_guardrails": [
+        "Jawab berdasarkan deskripsi katalog; jangan menambah spesifikasi lain."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-PRODUCT_DETAIL-02",
+      "source_question_id": "LAYA-PRODUCT_DETAIL-02",
+      "context_session": "same_session",
+      "source_question_text": "Meja TV ini memiliki berapa tingkat?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya membuka detail produk Meja tv sekat.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Baik, kita sedang membahas produk Meja tv sekat.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Meja TV ini memiliki berapa tingkat?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "11d9c043-0c51-4bdd-8e14-155855161972",
+          "name": "Meja tv sekat",
+          "category": "furniture",
+          "subcategory": "Meja tv",
+          "description": " bahan alumunium kaca acp"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_detail",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_detail",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Referen produk sudah jelas. Jumlah tingkat tidak tercatat, sehingga perlu konfirmasi staf, bukan menanyakan ulang produk kepada pelanggan.",
+      "response_guardrails": [
+        "Jangan mengarang jumlah tingkat.",
+        "Minta verifikasi staf jika detail tidak tersedia."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-PRODUCT_DETAIL-04",
+      "source_question_id": "LAYA-PRODUCT_DETAIL-04",
+      "context_session": "same_session",
+      "source_question_text": "Bagaimana model pintu pada etalase ini?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya membuka produk Etalase 1 meter.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Deskripsi katalog mencantumkan bahan alumunium kaca.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Bagaimana model pintu pada etalase ini?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "035e4b96-1a0f-4a92-a174-bec4b5d0e7fa",
+          "name": "Etalase 1 meter",
+          "category": "furniture",
+          "subcategory": "Etalase",
+          "description": "Bahan alumunium kaca"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_detail",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_detail",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Produk sudah jelas, tetapi model pintu tidak tercantum di katalog.",
+      "response_guardrails": [
+        "Jangan menebak model pintu.",
+        "Minta konfirmasi staf atau teknisi."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-PRODUCT_DETAIL-06",
+      "source_question_id": "LAYA-PRODUCT_DETAIL-06",
+      "context_session": "same_session",
+      "source_question_text": "Apa fungsi sekat pada lemari tersebut?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya melihat produk Lemari 4 pt belah 8.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Produk itu tercatat pada subkategori Lemari pajang dengan deskripsi bahan alumunium kaca.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Apa fungsi sekat pada lemari tersebut?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "230d6d88-d06e-4b96-9e9d-e0808bd7d50d",
+          "name": "Lemari 4 pt belah 8",
+          "category": "furniture",
+          "subcategory": "Lemari pajang",
+          "description": "Bahan alumunium kaca"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_detail",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_detail",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Produk sudah jelas. Fungsi sekat tidak dijelaskan secara eksplisit dalam deskripsi katalog.",
+      "response_guardrails": [
+        "Jangan mengarang fungsi atau konfigurasi sekat.",
+        "Minta konfirmasi staf."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-PRODUCT_DETAIL-08",
+      "source_question_id": "LAYA-PRODUCT_DETAIL-08",
+      "context_session": "same_session",
+      "source_question_text": "Bagaimana konstruksi meja kaca ini?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya membuka detail Meja kompor kaca L full kaca.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Deskripsi katalog untuk produk tersebut menyebut bahan kaca.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Bagaimana konstruksi meja kaca ini?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "94f93df5-ddc7-4415-aa66-49269758521b",
+          "name": "Meja kompor kaca  L  full kaca",
+          "category": "furniture",
+          "subcategory": "Meja kompor",
+          "description": "Bahan kaca"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_detail",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_detail",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Referen jelas, tetapi detail konstruksi selain deskripsi bahan tidak tersedia.",
+      "response_guardrails": [
+        "Jangan mengarang ketebalan, sambungan, konstruksi, atau metode pemasangan.",
+        "Minta verifikasi teknisi."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-PRODUCT_DETAIL-10",
+      "source_question_id": "LAYA-PRODUCT_DETAIL-10",
+      "context_session": "same_session",
+      "source_question_text": "Apakah lemari ini menggunakan pintu geser?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya melihat Lemari acp 2 pintu sleding UK 90.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Nama produk katalog yang sedang dibahas adalah Lemari acp 2 pintu sleding UK 90.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Apakah lemari ini menggunakan pintu geser?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "d94ec5ff-092e-40fe-9bdb-07243761f577",
+          "name": "Lemari acp 2 pintu sleding ",
+          "category": "furniture",
+          "subcategory": "Lemari pakaian",
+          "description": "Kaca dan acp UK 90 "
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_detail",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_detail",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Referen jelas dan nama produk mengandung istilah sleding. Detail teknis tambahan tetap harus dibatasi pada data yang tersedia.",
+      "response_guardrails": [
+        "Jangan mengarang mekanisme atau spesifikasi tambahan."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-PRICE_STOCK-01",
+      "source_question_id": "LAYA-PRICE_STOCK-01",
+      "context_session": "same_session",
+      "source_question_text": "Berapa harga lemari pakaian yang itu?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya memilih detail produk Lemari pakaian 2 pt sleding oval.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Baik, produk yang sedang Anda pilih adalah Lemari pakaian 2 pt sleding oval.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Berapa harga lemari pakaian yang itu?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "ba32c6d8-ec57-45a3-a137-b9b18047ad45",
+          "name": "Lemari pakaian 2 pt sleding oval",
+          "category": "furniture",
+          "subcategory": "Lemari pakaian",
+          "description": "Bahan alumunium acp"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "price_stock",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "price_stock",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Produk sudah diidentifikasi. Pertanyaan meminta harga produk tersebut.",
+      "response_guardrails": [
+        "Ambil harga aktual saat runtime.",
+        "Jangan memakai harga statis fixture."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-PRICE_STOCK-02",
+      "source_question_id": "LAYA-PRICE_STOCK-02",
+      "context_session": "same_session",
+      "source_question_text": "Meja TV tersebut masih ready?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya membuka detail produk Meja tv sekat.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Baik, produk yang sedang Anda pilih adalah Meja tv sekat.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Meja TV tersebut masih ready?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "11d9c043-0c51-4bdd-8e14-155855161972",
+          "name": "Meja tv sekat",
+          "category": "furniture",
+          "subcategory": "Meja tv",
+          "description": " bahan alumunium kaca acp"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "price_stock",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "price_stock",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Referen produk sudah jelas; status stok harus diperiksa dari sumber aktual.",
+      "response_guardrails": [
+        "Jangan mengarang status ready.",
+        "Periksa stok aktual saat runtime."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-PRICE_STOCK-07",
+      "source_question_id": "LAYA-PRICE_STOCK-07",
+      "context_session": "same_session",
+      "source_question_text": "Apakah rolling door itu tersedia sekarang?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Apakah toko menyediakan produk rolling door?",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Saya belum menemukan kecocokan rolling door pada katalog lokal yang sedang saya akses. Ketersediaannya perlu dikonfirmasi kepada staf toko.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Apakah rolling door itu tersedia sekarang?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "price_stock",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "price_stock",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Jenis barang sudah jelas. Tidak ditemukannya produk pada snapshot katalog bukan bukti bahwa toko tidak menyediakannya.",
+      "response_guardrails": [
+        "Jangan menyatakan rolling door pasti tidak tersedia.",
+        "Minta staf mengonfirmasi ketersediaan."
+      ],
+      "catalog_note": "Tidak ada kecocokan rolling door pada snapshot raw_catalog lokal 82 produk. Ini bukan bukti bahwa barang tidak tersedia di toko.",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-PRICE_STOCK-10",
+      "source_question_id": "LAYA-PRICE_STOCK-10",
+      "context_session": "same_session",
+      "source_question_text": "Produk kitchen set itu masih tersedia?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya membuka detail kitchen set 5 pintu westafel.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Produk yang sedang dibahas adalah Kicen set 5 pintu westafel sesuai nama pada katalog.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Produk kitchen set itu masih tersedia?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "e3ed3dc7-98f9-4f16-8617-1c1f075b5908",
+          "name": "Kicen set 5 pintu westafel",
+          "category": "furniture",
+          "subcategory": "Kitchen set",
+          "description": "Bahan alumunium acp"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "price_stock",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "price_stock",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Referen kitchen set sudah jelas. Pertanyaan meminta status ketersediaan.",
+      "response_guardrails": [
+        "Periksa stok aktual saat runtime.",
+        "Jangan mengarang status tersedia."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-CLARIFICATION-01",
+      "source_question_id": "LAYA-CLARIFICATION-01",
+      "context_session": "same_session",
+      "source_question_text": "Itu bagaimana ya?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya sedang melihat produk Meja tv sekat.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Baik, kita sedang membahas produk Meja tv sekat.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Itu bagaimana ya?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "11d9c043-0c51-4bdd-8e14-155855161972",
+          "name": "Meja tv sekat",
+          "category": "furniture",
+          "subcategory": "Meja tv",
+          "description": " bahan alumunium kaca acp"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "unclear_domain",
+        "business_intent": "none",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "none",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "annotation_rationale": "Konteks sudah menentukan produk dan domain, tetapi kata bagaimana belum menjelaskan aspek yang ingin diketahui.",
+      "response_guardrails": [
+        "Tanyakan apakah pelanggan ingin mengetahui bahan, ukuran, model, fungsi, atau aspek lainnya."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-CLARIFICATION-02",
+      "source_question_id": "LAYA-CLARIFICATION-02",
+      "context_session": "previous_day_context",
+      "source_question_text": "Ada yang seperti kemarin?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Kemarin saya tertarik pada Lemari pakaian 2 pt sleding oval.",
+          "session": "previous_day_context"
+        },
+        {
+          "role": "assistant",
+          "content": "Produk tersebut termasuk subkategori Lemari pakaian. Ada juga pilihan Lemari pakaian acp 3 pt oval di katalog.",
+          "session": "previous_day_context"
+        },
+        {
+          "role": "user",
+          "content": "Ada yang seperti kemarin?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "ba32c6d8-ec57-45a3-a137-b9b18047ad45",
+          "name": "Lemari pakaian 2 pt sleding oval",
+          "category": "furniture",
+          "subcategory": "Lemari pakaian",
+          "description": "Bahan alumunium acp"
+        },
+        {
+          "id": "59f4996a-02ca-4da8-9124-917aa75ddabe",
+          "name": "Lemari pakaian acp 3 pt oval",
+          "category": "furniture",
+          "subcategory": "Lemari pakaian",
+          "description": "Bahan alumunium acp"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "unclear_domain",
+        "business_intent": "none",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_search",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Riwayat hari sebelumnya mengidentifikasi produk yang menjadi acuan. Pesan target meminta pilihan serupa.",
+      "response_guardrails": [
+        "Cari kandidat dari katalog.",
+        "Jangan mengklaim kesamaan desain yang tidak didukung data."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-CLARIFICATION-04",
+      "source_question_id": "LAYA-CLARIFICATION-04",
+      "context_session": "same_session",
+      "source_question_text": "Bisa dibantu untuk itu?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya ingin membuat kitchen set mengikuti bentuk dapur saya.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "AGM dapat mencatat kebutuhan awal custom kitchen set untuk ditinjau staf dan teknisi. Ukuran dan kelayakan akhir perlu diperiksa.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Bisa dibantu untuk itu?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [],
+      "source_single_turn_labels": {
+        "domain": "unclear_domain",
+        "business_intent": "none",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "custom_order",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Riwayat menjelaskan bahwa yang dimaksud adalah permintaan custom kitchen set. Pertanyaan target menanyakan kemampuan membantu secara umum.",
+      "response_guardrails": [
+        "Jangan menjanjikan kelayakan atau harga final.",
+        "Spesifikasi akhir dikonfirmasi staf atau teknisi."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-CLARIFICATION-05",
+      "source_question_id": "LAYA-CLARIFICATION-05",
+      "context_session": "same_session",
+      "source_question_text": "Yang ukuran biasa saja.",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya ingin melihat pilihan lemari pakaian.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Apakah Anda ingin melihat pilihan produk katalog ukuran standar atau membahas ukuran khusus?",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Yang ukuran biasa saja.",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "ba32c6d8-ec57-45a3-a137-b9b18047ad45",
+          "name": "Lemari pakaian 2 pt sleding oval",
+          "category": "furniture",
+          "subcategory": "Lemari pakaian",
+          "description": "Bahan alumunium acp"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "none",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "product_search",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Pesan target menjawab pilihan ukuran standar dan melanjutkan permintaan melihat produk katalog.",
+      "response_guardrails": [
+        "Tampilkan pilihan ukuran standar yang tercatat dalam katalog.",
+        "Jangan mengasumsikan ukuran tertentu."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-CLARIFICATION-06",
+      "source_question_id": "LAYA-CLARIFICATION-06",
+      "context_session": "same_session",
+      "source_question_text": "Kalau begitu bagaimana?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya ingin pengiriman ke luar pusat kota Ketapang.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Cakupan pengiriman perlu diperiksa berdasarkan wilayah tujuan. Sebutkan desa atau kecamatan tujuan agar staf dapat memastikan jangkauannya.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Kalau begitu bagaimana?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [],
+      "source_single_turn_labels": {
+        "domain": "unclear_domain",
+        "business_intent": "none",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "delivery",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "annotation_rationale": "Konteks menetapkan topik pengiriman, tetapi lokasi tujuan yang diperlukan untuk memastikan jangkauan belum diberikan.",
+      "response_guardrails": [
+        "Tanyakan desa atau kecamatan tujuan.",
+        "Jangan menjanjikan jangkauan sebelum dikonfirmasi."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-CLARIFICATION-07",
+      "source_question_id": "LAYA-CLARIFICATION-07",
+      "context_session": "same_session",
+      "source_question_text": "Saya tertarik, yang mana ya?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya mencari lemari yang cocok untuk kamar anak.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Ada dua kandidat katalog yang dapat dipertimbangkan: Lemari pakaian 2 pt sleding oval dan Lemari pakaian acp 3 pt oval. Ukuran ruang dan kebutuhan penyimpanan perlu dipertimbangkan sebelum memilih.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Saya tertarik, yang mana ya?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "ba32c6d8-ec57-45a3-a137-b9b18047ad45",
+          "name": "Lemari pakaian 2 pt sleding oval",
+          "category": "furniture",
+          "subcategory": "Lemari pakaian",
+          "description": "Bahan alumunium acp"
+        },
+        {
+          "id": "59f4996a-02ca-4da8-9124-917aa75ddabe",
+          "name": "Lemari pakaian acp 3 pt oval",
+          "category": "furniture",
+          "subcategory": "Lemari pakaian",
+          "description": "Bahan alumunium acp"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "recommendation",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "recommendation",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "annotation_rationale": "Konteks menetapkan kebutuhan rekomendasi serta kandidat produk. Preferensi dan batasan ruang belum cukup untuk memilih satu kandidat.",
+      "response_guardrails": [
+        "Tanyakan ukuran ruang atau kebutuhan penyimpanan.",
+        "Jangan mengklaim produk memiliki fitur khusus untuk anak tanpa bukti."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-CLARIFICATION-08",
+      "source_question_id": "LAYA-CLARIFICATION-08",
+      "context_session": "same_session",
+      "source_question_text": "Ada barang itu tidak?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya sedang melihat detail Kicen set 5 pintu westafel.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Baik, produk yang sedang Anda lihat adalah Kicen set 5 pintu westafel sesuai nama pada katalog.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Ada barang itu tidak?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [
+        {
+          "id": "e3ed3dc7-98f9-4f16-8617-1c1f075b5908",
+          "name": "Kicen set 5 pintu westafel",
+          "category": "furniture",
+          "subcategory": "Kitchen set",
+          "description": "Bahan alumunium acp"
+        }
+      ],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "price_stock",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "price_stock",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": false,
+        "requires_context": true
+      },
+      "annotation_rationale": "Referen kitchen set sudah jelas. Pertanyaan target meminta informasi ketersediaan.",
+      "response_guardrails": [
+        "Periksa stok aktual saat runtime.",
+        "Jangan mengarang stok."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    },
+    {
+      "fixture_id": "MT-LAYA-CLARIFICATION-10",
+      "source_question_id": "LAYA-CLARIFICATION-10",
+      "context_session": "same_session",
+      "source_question_text": "Bisa dibuat seperti itu?",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Saya ingin etalase kaca dengan empat sekat.",
+          "session": "same_session"
+        },
+        {
+          "role": "assistant",
+          "content": "Kebutuhan etalase custom dapat dicatat. Ukuran, rancangan, dan kelayakan teknis akhir perlu diperiksa staf atau teknisi.",
+          "session": "same_session"
+        },
+        {
+          "role": "user",
+          "content": "Bisa dibuat seperti itu?",
+          "session": "current",
+          "is_target": true
+        }
+      ],
+      "target_message_index": 2,
+      "grounded_catalog_products": [],
+      "source_single_turn_labels": {
+        "domain": "agm_related",
+        "business_intent": "custom_order",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "proposed_contextual_labels": {
+        "domain": "agm_related",
+        "business_intent": "custom_order",
+        "is_greeting": false,
+        "requests_human": false,
+        "needs_clarification": true,
+        "requires_context": true
+      },
+      "annotation_rationale": "Konteks menunjukkan permintaan pembuatan etalase custom. Ukuran dan detail teknis belum cukup untuk menilai kelayakannya.",
+      "response_guardrails": [
+        "Tanyakan ukuran atau detail yang dibutuhkan untuk penilaian awal.",
+        "Jangan menjanjikan produk pasti dapat dibuat."
+      ],
+      "catalog_note": "",
+      "review_status": "DRAFT_NOT_HUMAN_APPROVED"
+    }
+  ]
+}

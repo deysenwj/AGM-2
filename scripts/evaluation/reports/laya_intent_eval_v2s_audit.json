@@ -1,0 +1,70 @@
+{
+  "source": "scripts/evaluation/data/laya_intent_eval_v2r.csv",
+  "output": "scripts/evaluation/data/laya_intent_eval_v2s.csv",
+  "total_rows": 110,
+  "unique_question_ids": 110,
+  "single_turn_candidates": 92,
+  "multi_turn_pending": 18,
+  "domain_distribution": {
+    "agm_related": 85,
+    "unclear_domain": 15,
+    "out_of_scope": 10
+  },
+  "business_intent_distribution": {
+    "product_search": 10,
+    "product_detail": 10,
+    "price_stock": 11,
+    "recommendation": 11,
+    "custom_order": 11,
+    "store_info": 11,
+    "delivery": 10,
+    "none": 36
+  },
+  "single_turn_domain_distribution": {
+    "agm_related": 71,
+    "unclear_domain": 11,
+    "out_of_scope": 10
+  },
+  "single_turn_intent_distribution": {
+    "product_search": 10,
+    "product_detail": 4,
+    "price_stock": 6,
+    "recommendation": 10,
+    "custom_order": 10,
+    "store_info": 11,
+    "delivery": 10,
+    "none": 31
+  },
+  "single_turn_clarification_distribution": {
+    "false": 88,
+    "true": 4
+  },
+  "multi_turn_pending_ids": [
+    "LAYA-CLARIFICATION-01",
+    "LAYA-CLARIFICATION-02",
+    "LAYA-CLARIFICATION-04",
+    "LAYA-CLARIFICATION-05",
+    "LAYA-CLARIFICATION-06",
+    "LAYA-CLARIFICATION-07",
+    "LAYA-CLARIFICATION-08",
+    "LAYA-CLARIFICATION-10",
+    "LAYA-PRICE_STOCK-01",
+    "LAYA-PRICE_STOCK-02",
+    "LAYA-PRICE_STOCK-07",
+    "LAYA-PRICE_STOCK-10",
+    "LAYA-PRODUCT_DETAIL-01",
+    "LAYA-PRODUCT_DETAIL-02",
+    "LAYA-PRODUCT_DETAIL-04",
+    "LAYA-PRODUCT_DETAIL-06",
+    "LAYA-PRODUCT_DETAIL-08",
+    "LAYA-PRODUCT_DETAIL-10"
+  ],
+  "manual_review_required": true,
+  "benchmark_approved": false,
+  "notes": [
+    "v2r remains unchanged; this is a new derived v2s file.",
+    "requires_context is a fixture requirement, not a synonym for needs_clarification.",
+    "Only 92 single-turn candidates are eligible for the first pass; 18 rows await multi-turn fixtures.",
+    "All labels remain provisional and require human review before benchmark claims."
+  ]
+}

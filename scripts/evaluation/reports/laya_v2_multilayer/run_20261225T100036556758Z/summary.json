@@ -1,0 +1,620 @@
+{
+  "benchmark_status": "EXPLORATORY_NOT_FINAL",
+  "approval": {
+    "human_label_review_complete": false,
+    "held_out_test_confirmed": false,
+    "production_readiness_confirmed": false
+  },
+  "model": "convaiinnovations/laya-multilingual",
+  "device": "cpu",
+  "language": "id",
+  "inference_calls": 92,
+  "dataset": "scripts/evaluation/data/laya_intent_eval_v2s.csv",
+  "dataset_total_rows": 110,
+  "single_turn_evaluated": 92,
+  "multi_turn_excluded_pending_fixtures": 18,
+  "split_distribution_single_turn": {
+    "development": 92
+  },
+  "label_status_distribution_all_rows": {
+    "PROVISIONAL_REQUIRES_HUMAN_REVIEW": 110
+  },
+  "model_load_seconds": 5.413368169000023,
+  "evaluation_loop_seconds": 114.71005813399097,
+  "latency_seconds": {
+    "mean": 1.246781168945903,
+    "median": 1.2322950000016135,
+    "min": 1.1447297089907806,
+    "max": 1.9708471259946236,
+    "p95": 1.3318339590041433
+  },
+  "confidence_and_margin": {
+    "domain": {
+      "answer_confidence_count": 92,
+      "mean_answer_confidence": 0.6556152173913044,
+      "mean_margin": 0.38506521739130434
+    },
+    "business_intent": {
+      "answer_confidence_count": 92,
+      "mean_answer_confidence": 0.617570652173913,
+      "mean_margin": 0.4649663043478261
+    },
+    "is_greeting": {
+      "answer_confidence_count": 92,
+      "mean_answer_confidence": 0.9537065217391304,
+      "mean_margin": 0.9074130434782609
+    },
+    "requests_human": {
+      "answer_confidence_count": 92,
+      "mean_answer_confidence": 0.9504456521739131,
+      "mean_margin": 0.900891304347826
+    },
+    "needs_clarification": {
+      "answer_confidence_count": 92,
+      "mean_answer_confidence": 0.8314891304347826,
+      "mean_margin": 0.6629782608695652
+    }
+  },
+  "metrics": {
+    "domain": {
+      "total": 92,
+      "correct": 8,
+      "accuracy": 0.08695652173913043,
+      "macro_f1": 0.06751054852320675,
+      "per_label": {
+        "agm_related": {
+          "support": 71,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "out_of_scope": {
+          "support": 10,
+          "precision": 0.11594202898550725,
+          "recall": 0.8,
+          "f1": 0.20253164556962025
+        },
+        "unclear_domain": {
+          "support": 11,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "confusion_matrix": {
+        "agm_related": {
+          "agm_related": 0,
+          "out_of_scope": 51,
+          "unclear_domain": 20
+        },
+        "out_of_scope": {
+          "agm_related": 0,
+          "out_of_scope": 8,
+          "unclear_domain": 2
+        },
+        "unclear_domain": {
+          "agm_related": 1,
+          "out_of_scope": 10,
+          "unclear_domain": 0
+        }
+      },
+      "confusion_columns": [
+        "agm_related",
+        "out_of_scope",
+        "unclear_domain"
+      ],
+      "calibration_diagnostic": {
+        "count": 92,
+        "ece_10_bins": 0.5686586956521739,
+        "bins": [
+          {
+            "lower_bound": 0.3,
+            "upper_bound": 0.4,
+            "count": 1,
+            "mean_answer_confidence": 0.3732,
+            "observed_accuracy": 0.0
+          },
+          {
+            "lower_bound": 0.4,
+            "upper_bound": 0.5,
+            "count": 6,
+            "mean_answer_confidence": 0.4644166666666667,
+            "observed_accuracy": 0.0
+          },
+          {
+            "lower_bound": 0.5,
+            "upper_bound": 0.6,
+            "count": 29,
+            "mean_answer_confidence": 0.5549275862068965,
+            "observed_accuracy": 0.10344827586206896
+          },
+          {
+            "lower_bound": 0.6,
+            "upper_bound": 0.7,
+            "count": 23,
+            "mean_answer_confidence": 0.649795652173913,
+            "observed_accuracy": 0.13043478260869565
+          },
+          {
+            "lower_bound": 0.7,
+            "upper_bound": 0.8,
+            "count": 20,
+            "mean_answer_confidence": 0.74318,
+            "observed_accuracy": 0.1
+          },
+          {
+            "lower_bound": 0.8,
+            "upper_bound": 0.9,
+            "count": 8,
+            "mean_answer_confidence": 0.8256749999999999,
+            "observed_accuracy": 0.0
+          },
+          {
+            "lower_bound": 0.9,
+            "upper_bound": 1.0,
+            "count": 5,
+            "mean_answer_confidence": 0.92994,
+            "observed_accuracy": 0.0
+          }
+        ],
+        "warning": "Diagnostik eksploratif pada sampel kecil; bukan bukti kalibrasi atau probabilitas kebenaran yang tervalidasi."
+      }
+    },
+    "business_intent": {
+      "total": 92,
+      "correct": 42,
+      "accuracy": 0.45652173913043476,
+      "macro_f1": 0.4434389075836444,
+      "per_label": {
+        "product_search": {
+          "support": 10,
+          "precision": 0.5555555555555556,
+          "recall": 0.5,
+          "f1": 0.5263157894736842
+        },
+        "product_detail": {
+          "support": 4,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "price_stock": {
+          "support": 6,
+          "precision": 1.0,
+          "recall": 0.6666666666666666,
+          "f1": 0.8
+        },
+        "recommendation": {
+          "support": 10,
+          "precision": 1.0,
+          "recall": 0.1,
+          "f1": 0.18181818181818182
+        },
+        "custom_order": {
+          "support": 10,
+          "precision": 0.75,
+          "recall": 0.6,
+          "f1": 0.6666666666666665
+        },
+        "store_info": {
+          "support": 11,
+          "precision": 0.6,
+          "recall": 0.5454545454545454,
+          "f1": 0.5714285714285713
+        },
+        "delivery": {
+          "support": 10,
+          "precision": 0.23809523809523808,
+          "recall": 1.0,
+          "f1": 0.3846153846153846
+        },
+        "none": {
+          "support": 31,
+          "precision": 0.5882352941176471,
+          "recall": 0.3225806451612903,
+          "f1": 0.41666666666666663
+        }
+      },
+      "confusion_matrix": {
+        "product_search": {
+          "product_search": 5,
+          "product_detail": 0,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 0,
+          "delivery": 3,
+          "none": 2
+        },
+        "product_detail": {
+          "product_search": 0,
+          "product_detail": 0,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 1,
+          "delivery": 3,
+          "none": 0
+        },
+        "price_stock": {
+          "product_search": 0,
+          "product_detail": 0,
+          "price_stock": 4,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 0,
+          "delivery": 1,
+          "none": 1
+        },
+        "recommendation": {
+          "product_search": 1,
+          "product_detail": 0,
+          "price_stock": 0,
+          "recommendation": 1,
+          "custom_order": 2,
+          "store_info": 0,
+          "delivery": 4,
+          "none": 2
+        },
+        "custom_order": {
+          "product_search": 1,
+          "product_detail": 0,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 6,
+          "store_info": 0,
+          "delivery": 2,
+          "none": 1
+        },
+        "store_info": {
+          "product_search": 0,
+          "product_detail": 1,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 6,
+          "delivery": 3,
+          "none": 1
+        },
+        "delivery": {
+          "product_search": 0,
+          "product_detail": 0,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 0,
+          "delivery": 10,
+          "none": 0
+        },
+        "none": {
+          "product_search": 2,
+          "product_detail": 0,
+          "price_stock": 0,
+          "recommendation": 0,
+          "custom_order": 0,
+          "store_info": 3,
+          "delivery": 16,
+          "none": 10
+        }
+      },
+      "confusion_columns": [
+        "product_search",
+        "product_detail",
+        "price_stock",
+        "recommendation",
+        "custom_order",
+        "store_info",
+        "delivery",
+        "none"
+      ],
+      "calibration_diagnostic": {
+        "count": 92,
+        "ece_10_bins": 0.16104891304347826,
+        "bins": [
+          {
+            "lower_bound": 0.2,
+            "upper_bound": 0.3,
+            "count": 7,
+            "mean_answer_confidence": 0.2770142857142857,
+            "observed_accuracy": 0.14285714285714285
+          },
+          {
+            "lower_bound": 0.3,
+            "upper_bound": 0.4,
+            "count": 18,
+            "mean_answer_confidence": 0.33558333333333334,
+            "observed_accuracy": 0.2777777777777778
+          },
+          {
+            "lower_bound": 0.4,
+            "upper_bound": 0.5,
+            "count": 13,
+            "mean_answer_confidence": 0.4397923076923077,
+            "observed_accuracy": 0.38461538461538464
+          },
+          {
+            "lower_bound": 0.5,
+            "upper_bound": 0.6,
+            "count": 7,
+            "mean_answer_confidence": 0.5529285714285714,
+            "observed_accuracy": 0.2857142857142857
+          },
+          {
+            "lower_bound": 0.6,
+            "upper_bound": 0.7,
+            "count": 9,
+            "mean_answer_confidence": 0.6634333333333333,
+            "observed_accuracy": 0.4444444444444444
+          },
+          {
+            "lower_bound": 0.7,
+            "upper_bound": 0.8,
+            "count": 7,
+            "mean_answer_confidence": 0.7583571428571428,
+            "observed_accuracy": 0.5714285714285714
+          },
+          {
+            "lower_bound": 0.8,
+            "upper_bound": 0.9,
+            "count": 16,
+            "mean_answer_confidence": 0.8509375,
+            "observed_accuracy": 0.5625
+          },
+          {
+            "lower_bound": 0.9,
+            "upper_bound": 1.0,
+            "count": 15,
+            "mean_answer_confidence": 0.95698,
+            "observed_accuracy": 0.8
+          }
+        ],
+        "warning": "Diagnostik eksploratif pada sampel kecil; bukan bukti kalibrasi atau probabilitas kebenaran yang tervalidasi."
+      }
+    },
+    "is_greeting": {
+      "total": 92,
+      "correct": 86,
+      "accuracy": 0.9347826086956522,
+      "macro_f1": 0.7680672268907563,
+      "per_label": {
+        "false": {
+          "support": 82,
+          "precision": 0.9318181818181818,
+          "recall": 1.0,
+          "f1": 0.9647058823529412
+        },
+        "true": {
+          "support": 10,
+          "precision": 1.0,
+          "recall": 0.4,
+          "f1": 0.5714285714285715
+        }
+      },
+      "confusion_matrix": {
+        "false": {
+          "false": 82,
+          "true": 0
+        },
+        "true": {
+          "false": 6,
+          "true": 4
+        }
+      },
+      "confusion_columns": [
+        "false",
+        "true"
+      ],
+      "calibration_diagnostic": {
+        "count": 92,
+        "ece_10_bins": 0.04239130434782603,
+        "bins": [
+          {
+            "lower_bound": 0.5,
+            "upper_bound": 0.6,
+            "count": 4,
+            "mean_answer_confidence": 0.547525,
+            "observed_accuracy": 0.75
+          },
+          {
+            "lower_bound": 0.6,
+            "upper_bound": 0.7,
+            "count": 2,
+            "mean_answer_confidence": 0.65065,
+            "observed_accuracy": 0.5
+          },
+          {
+            "lower_bound": 0.7,
+            "upper_bound": 0.8,
+            "count": 1,
+            "mean_answer_confidence": 0.7304,
+            "observed_accuracy": 1.0
+          },
+          {
+            "lower_bound": 0.8,
+            "upper_bound": 0.9,
+            "count": 5,
+            "mean_answer_confidence": 0.8504200000000001,
+            "observed_accuracy": 0.4
+          },
+          {
+            "lower_bound": 0.9,
+            "upper_bound": 1.0,
+            "count": 80,
+            "mean_answer_confidence": 0.99083875,
+            "observed_accuracy": 0.9875
+          }
+        ],
+        "warning": "Diagnostik eksploratif pada sampel kecil; bukan bukti kalibrasi atau probabilitas kebenaran yang tervalidasi."
+      }
+    },
+    "requests_human": {
+      "total": 92,
+      "correct": 87,
+      "accuracy": 0.9456521739130435,
+      "macro_f1": 0.8656149576394976,
+      "per_label": {
+        "false": {
+          "support": 82,
+          "precision": 0.9753086419753086,
+          "recall": 0.9634146341463414,
+          "f1": 0.9693251533742332
+        },
+        "true": {
+          "support": 10,
+          "precision": 0.7272727272727273,
+          "recall": 0.8,
+          "f1": 0.761904761904762
+        }
+      },
+      "confusion_matrix": {
+        "false": {
+          "false": 79,
+          "true": 3
+        },
+        "true": {
+          "false": 2,
+          "true": 8
+        }
+      },
+      "confusion_columns": [
+        "false",
+        "true"
+      ],
+      "calibration_diagnostic": {
+        "count": 92,
+        "ece_10_bins": 0.028865217391304383,
+        "bins": [
+          {
+            "lower_bound": 0.5,
+            "upper_bound": 0.6,
+            "count": 2,
+            "mean_answer_confidence": 0.5296000000000001,
+            "observed_accuracy": 0.5
+          },
+          {
+            "lower_bound": 0.6,
+            "upper_bound": 0.7,
+            "count": 2,
+            "mean_answer_confidence": 0.63035,
+            "observed_accuracy": 0.5
+          },
+          {
+            "lower_bound": 0.7,
+            "upper_bound": 0.8,
+            "count": 4,
+            "mean_answer_confidence": 0.723175,
+            "observed_accuracy": 1.0
+          },
+          {
+            "lower_bound": 0.8,
+            "upper_bound": 0.9,
+            "count": 4,
+            "mean_answer_confidence": 0.84175,
+            "observed_accuracy": 0.75
+          },
+          {
+            "lower_bound": 0.9,
+            "upper_bound": 1.0,
+            "count": 80,
+            "mean_answer_confidence": 0.9857675,
+            "observed_accuracy": 0.975
+          }
+        ],
+        "warning": "Diagnostik eksploratif pada sampel kecil; bukan bukti kalibrasi atau probabilitas kebenaran yang tervalidasi."
+      }
+    },
+    "needs_clarification": {
+      "total": 92,
+      "correct": 64,
+      "accuracy": 0.6956521739130435,
+      "macro_f1": 0.44242424242424244,
+      "per_label": {
+        "false": {
+          "support": 88,
+          "precision": 0.9545454545454546,
+          "recall": 0.7159090909090909,
+          "f1": 0.8181818181818182
+        },
+        "true": {
+          "support": 4,
+          "precision": 0.038461538461538464,
+          "recall": 0.25,
+          "f1": 0.06666666666666668
+        }
+      },
+      "confusion_matrix": {
+        "false": {
+          "false": 63,
+          "true": 25
+        },
+        "true": {
+          "false": 3,
+          "true": 1
+        }
+      },
+      "confusion_columns": [
+        "false",
+        "true"
+      ],
+      "calibration_diagnostic": {
+        "count": 92,
+        "ece_10_bins": 0.1420717391304348,
+        "bins": [
+          {
+            "lower_bound": 0.5,
+            "upper_bound": 0.6,
+            "count": 9,
+            "mean_answer_confidence": 0.5488333333333333,
+            "observed_accuracy": 0.4444444444444444
+          },
+          {
+            "lower_bound": 0.6,
+            "upper_bound": 0.7,
+            "count": 11,
+            "mean_answer_confidence": 0.6628727272727273,
+            "observed_accuracy": 0.6363636363636364
+          },
+          {
+            "lower_bound": 0.7,
+            "upper_bound": 0.8,
+            "count": 14,
+            "mean_answer_confidence": 0.7652285714285714,
+            "observed_accuracy": 0.7857142857142857
+          },
+          {
+            "lower_bound": 0.8,
+            "upper_bound": 0.9,
+            "count": 20,
+            "mean_answer_confidence": 0.848155,
+            "observed_accuracy": 0.5
+          },
+          {
+            "lower_bound": 0.9,
+            "upper_bound": 1.0,
+            "count": 38,
+            "mean_answer_confidence": 0.9628842105263158,
+            "observed_accuracy": 0.8421052631578947
+          }
+        ],
+        "warning": "Diagnostik eksploratif pada sampel kecil; bukan bukti kalibrasi atau probabilitas kebenaran yang tervalidasi."
+      }
+    }
+  },
+  "error_count_by_field": {
+    "domain": 84,
+    "business_intent": 50,
+    "is_greeting": 6,
+    "requests_human": 5,
+    "needs_clarification": 28
+  },
+  "total_field_errors": 173,
+  "interpretation_notes": [
+    "Semua label masih provisional dan memerlukan review manusia.",
+    "92 single-turn dipakai; 18 multi-turn tidak dievaluasi tanpa fixture.",
+    "Answer confidence bukan probabilitas bahwa jawaban benar.",
+    "ECE 10-bin hanya diagnostik eksploratif pada sampel ini.",
+    "Hasil ini bukan held-out test atau keputusan kesiapan produksi.",
+    "Satu pemanggilan Laya menghasilkan lima field per pertanyaan."
+  ],
+  "output_directory": "scripts/evaluation/reports/laya_v2_multilayer/run_20261225T100036556758Z"
+}

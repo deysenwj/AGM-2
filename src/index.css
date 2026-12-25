@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,300..900;1,300..900&display=swap');
 @import "tailwindcss";
 
 /* stylelint-disable */
@@ -41,7 +42,7 @@
   --spacing-container-max: 1440px;
   --spacing-gutter: 24px;
 
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 /* stylelint-enable */
@@ -146,4 +147,3 @@ h1, h2, h3, h4, h5, h6 {
     animation: none;
   }
 }
-
