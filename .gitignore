@@ -53,3 +53,8 @@ __pycache__/
 # Development & production backups
 .env.worker.local
 .env.production.backup
+
+# Local debugging backups - never commit
+*.bak
+*.backup
+*.pre-*.bak
