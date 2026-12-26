@@ -1021,6 +1021,123 @@ class AssistantDesignIntegrityEdgeCaseTests(unittest.TestCase):
 
 
 
+    def test_legacy_scalar_material_migrates_when_frame_changes(self):
+        previous = {
+            "version": 2,
+            "category": "kitchen_set",
+            "shape": "L",
+            "material": "Aluminium",
+            "color": "Hitam",
+            "dimensions": {
+                "length": 240,
+                "width": 180,
+                "depth": 60,
+                "height": 85,
+                "unit": "cm",
+            },
+            "requirements": ["area kompor", "area sink"],
+        }
+        candidate = {
+            "material": {
+                "frame": "aluminium hitam",
+                "panel": "ACP hitam",
+            },
+            "color": "Hitam",
+        }
+        prompt = (
+            "Jangan ubah warna panel ACP, tetapi ubah warna rangka "
+            "menjadi aluminium hitam."
+        )
+
+        merged = ai_worker.merge_design_state_with_user_intent(
+            previous, candidate, prompt
+        )
+
+        self.assertEqual(merged["material"]["primary"], "Aluminium")
+        self.assertEqual(merged["material"]["frame"], "aluminium hitam")
+        self.assertNotIn("panel", merged["material"])
+        self.assertEqual(merged["dimensions"], previous["dimensions"])
+        self.assertEqual(merged["requirements"], previous["requirements"])
+
+        changed = ai_worker.design_state_core_changed(previous, merged)
+        merged["version"] = previous["version"] + 1 if changed else previous["version"]
+        self.assertTrue(changed)
+        self.assertEqual(merged["version"], 3)
+
+    def test_legacy_scalar_material_can_receive_explicit_panel_change(self):
+        previous = {
+            "version": 2,
+            "category": "kitchen_set",
+            "material": "Aluminium",
+        }
+        candidate = {
+            "material": {
+                "frame": "aluminium hitam",
+                "panel": "ACP hitam",
+            }
+        }
+
+        merged = ai_worker.merge_design_state_with_user_intent(
+            previous,
+            candidate,
+            "Ubah warna panel ACP menjadi hitam, pertahankan rangka yang sudah ada.",
+        )
+
+        self.assertEqual(merged["material"]["primary"], "Aluminium")
+        self.assertEqual(merged["material"]["panel"], "ACP hitam")
+        self.assertNotIn("frame", merged["material"])
+
+
+    def test_legacy_scalar_material_can_receive_explicit_top_change(self):
+        previous = {
+            "version": 2,
+            "category": "kitchen_set",
+            "material": "Aluminium",
+        }
+        candidate = {
+            "material": {
+                "top": "Keramik putih",
+            }
+        }
+
+        merged = ai_worker.merge_design_state_with_user_intent(
+            previous,
+            candidate,
+            "Ubah material permukaan menjadi keramik putih.",
+        )
+
+        self.assertEqual(merged["material"]["primary"], "Aluminium")
+        self.assertEqual(merged["material"]["top"], "Keramik putih")
+        self.assertTrue(
+            ai_worker.design_state_core_changed(previous, merged)
+        )
+
+
+    def test_legacy_scalar_material_can_receive_explicit_glass_change(self):
+        previous = {
+            "version": 2,
+            "category": "kitchen_set",
+            "material": "Aluminium",
+        }
+        candidate = {
+            "material": {
+                "glass": "kaca riben",
+            }
+        }
+
+        merged = ai_worker.merge_design_state_with_user_intent(
+            previous,
+            candidate,
+            "Ubah kaca menjadi kaca riben.",
+        )
+
+        self.assertEqual(merged["material"]["primary"], "Aluminium")
+        self.assertEqual(merged["material"]["glass"], "kaca riben")
+        self.assertTrue(
+            ai_worker.design_state_core_changed(previous, merged)
+        )
+
+
 class AssistantDesignNegationRegressionTests(unittest.TestCase):
     def test_do_not_change_preserves_frame_and_height(self):
         previous = {

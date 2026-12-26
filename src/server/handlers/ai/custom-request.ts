@@ -2,6 +2,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { toLegacyFurnitureMaterialText } from '../../../utils/furnitureMaterial.js';
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 const supabaseServerKey =
@@ -160,7 +161,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         width: designState.dimensions?.width ?? designState.width ?? null,
         depth: designState.dimensions?.depth ?? designState.depth ?? null,
         height: designState.dimensions?.height ?? designState.height ?? null,
-        material: designState.material || null,
+        material: toLegacyFurnitureMaterialText(designState.material),
         color: designState.color || null,
         finish: designState.finish || null,
         quantity: designState.quantity || 1,

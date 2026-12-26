@@ -1,4 +1,5 @@
 import type { FurnitureDesignState } from '../types/furniture.js';
+import { formatFurnitureMaterial } from './furnitureMaterial.js';
 
 export interface VisualizationResult {
   status: 'ready' | 'failed' | 'not_configured' | 'stale';
@@ -92,7 +93,8 @@ export function buildFurnitureVisualizationPrompt(designState: FurnitureDesignSt
 
   // 5. MATERIAL & FINISH
   const matFinish: string[] = [];
-  if (designState.material) matFinish.push(`primary material: ${designState.material}`);
+  const materialDescription = formatFurnitureMaterial(designState.material);
+  if (materialDescription) matFinish.push(`material specifications: ${materialDescription}`);
   if (designState.color) matFinish.push(`color: ${designState.color}`);
   if (designState.finish) matFinish.push(`surface finish: ${designState.finish}`);
   if (matFinish.length > 0) {
