@@ -1454,10 +1454,15 @@ def generate_ai_response(
             full_prompt = f"{full_prompt}\\n\\n{laya_advisory_context}"
 
         try:
-            return call_hermes_cli(
+            design_response = call_hermes_cli(
                 full_prompt,
                 conversation_id=conversation_id,
                 history=session_history,
+            )
+            return sanitize_hermes_recommendation_block(
+                design_response,
+                products,
+                user_prompt,
             )
         except Exception as hermes_err:
             print(
@@ -1559,6 +1564,13 @@ def generate_ai_response(
                 "aktual tetap perlu dikonfirmasi kepada CS AGM."
             )
 
+    if not recommendation_intent:
+        ai_response_text = sanitize_hermes_recommendation_block(
+            ai_response_text,
+            products,
+            user_prompt,
+        )
+
     return ai_response_text
 
 def build_recommendation_intro(user_prompt: str, product_count: int) -> str:
@@ -1633,6 +1645,7 @@ def normalize_hermes_product_block(
     output_block_name: str = "json_product_recommendations",
     user_prompt: str | None = None,
     preserve_intro: bool = False,
+    backfill_recommendations: bool = True,
 ) -> str:
     """Rebuild cards from Hermes selections or explicitly requested factual rows."""
     catalog_by_id = {
@@ -1745,7 +1758,11 @@ def normalize_hermes_product_block(
     # Backfill only after Hermes has made at least one valid selection.
     # Keep Hermes choices first; append ranked, eligible catalog candidates.
     # Never manufacture recommendations when Hermes selected nothing.
-    if max_recommendations is not None and selected_products:
+    if (
+        max_recommendations is not None
+        and selected_products
+        and backfill_recommendations
+    ):
         for candidate in products or []:
             if len(selected_products) >= max_recommendations:
                 break
@@ -1823,6 +1840,24 @@ def normalize_hermes_product_block(
         + f"\n\n```{output_block_name}\n"
         + json.dumps(records, ensure_ascii=False)
         + "\n```"
+    )
+
+
+def sanitize_hermes_recommendation_block(text, products, user_prompt):
+    """Validate Hermes recommendation cards against the current catalog."""
+    if not isinstance(text, str) or not re.search(
+        r"(?im)^[ \t]*`{0,3}[ \t]*json_product_recommendations\b",
+        text,
+    ):
+        return text
+
+    return normalize_hermes_product_block(
+        text,
+        products,
+        max_recommendations=3,
+        user_prompt=user_prompt,
+        preserve_intro=True,
+        backfill_recommendations=False,
     )
 
 
