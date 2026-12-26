@@ -780,6 +780,211 @@ def extract_previous_recommendation_products(
 
     return resolved
 
+def match_named_catalog_products(prompt, products):
+    """Resolve explicit product names in a factual follow-up."""
+    normalized_prompt = " ".join(
+        re.sub(r"[^a-z0-9]+", " ", str(prompt or "").casefold()).split()
+    )
+    if not normalized_prompt:
+        return []
+
+    matches = []
+
+    for index, item in enumerate(products or []):
+        if not isinstance(item, dict):
+            continue
+
+        name = " ".join(
+            re.sub(
+                r"[^a-z0-9]+",
+                " ",
+                str(item.get("name") or "").casefold(),
+            ).split()
+        )
+
+        # Generic one-word names are not sufficiently distinctive.
+        if len(name.split()) < 2:
+            continue
+
+        pattern = re.compile(
+            rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])"
+        )
+
+        for match in pattern.finditer(normalized_prompt):
+            matches.append(
+                (match.end() - match.start(), match.start(), match.end(), index)
+            )
+
+    # Prefer the longest exact product name when names overlap.
+    matches.sort(key=lambda item: (-item[0], item[1]))
+
+    occupied_spans = []
+    selected_indexes = set()
+
+    for _, start, end, index in matches:
+        if any(
+            start < occupied_end and end > occupied_start
+            for occupied_start, occupied_end in occupied_spans
+        ):
+            continue
+
+        occupied_spans.append((start, end))
+        selected_indexes.add(index)
+
+    # Keep the original catalog order.
+    return [
+        item
+        for index, item in enumerate(products or [])
+        if index in selected_indexes
+    ]
+
+
+def is_previous_recommendation_comparison_query(prompt: str) -> bool:
+    """Detect comparison/selection follow-ups referring to the latest cards."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    previous_reference_patterns = (
+        r"\b(?:(?:dari|di\s+antara)\s+)?"
+        r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
+        r"(?:produk|pilihan|rekomendasi)\s+"
+        r"(?:tadi|sebelumnya|tersebut|itu)\b",
+
+        r"\b(?:(?:dari|di\s+antara)\s+)?"
+        r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
+        r"(?:produk|pilihan|rekomendasi)\s+yang\s+"
+        r"(?:(?:baru\s+(?:saja\s+)?)|barusan\s+)?"
+        r"(?:(?:anda|kamu)\s+)?"
+        r"(?:rekomendasikan|sarankan|pilih(?:kan)?|tampilkan|"
+        r"berikan|direkomendasikan|disarankan)"
+        r"(?:\s+(?:tadi|sebelumnya|barusan))?\b",
+
+        r"\b(?:(?:dari|di\s+antara)\s+)?"
+        r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
+        r"(?:produk|pilihan|rekomendasi)\s+yang\s+"
+        r"(?:tadi|sebelumnya|barusan)\s+"
+        r"(?:(?:anda|kamu)\s+)?"
+        r"(?:rekomendasikan|sarankan|pilih(?:kan)?|tampilkan|"
+        r"berikan|direkomendasikan|disarankan)\b",
+    )
+
+    refers_to_previous = any(
+        re.search(pattern, lower)
+        for pattern in previous_reference_patterns
+    )
+    asks_comparison_or_selection = bool(re.search(
+        r"\b(?:bandingkan|perbandingan|perbedaan|kelebihan|kekurangan|"
+        r"paling\s+cocok|mana\s+yang|lebih\s+cocok|pilih|terbaik)\b",
+        lower,
+    ))
+    return refers_to_previous and asks_comparison_or_selection
+
+
+def contains_unlisted_catalog_product_mention(
+    response: str,
+    allowed_products,
+    catalog_products,
+) -> bool:
+    """Detect unlisted catalog names without flagging generic words or allowed-name fragments."""
+    allowed_ids = {
+        str(item.get("id"))
+        for item in allowed_products or []
+        if isinstance(item, dict) and item.get("id") is not None
+    }
+
+    def normalize_name(value):
+        return " ".join(
+            re.findall(r"[a-z0-9]+", str(value or "").casefold())
+        )
+
+    allowed_names = {
+        normalize_name(item.get("name"))
+        for item in allowed_products or []
+        if isinstance(item, dict) and item.get("name")
+    }
+    allowed_names.discard("")
+
+    response_text = normalize_name(response)
+    if not response_text:
+        return False
+
+    def phrase_pattern(name):
+        return re.compile(
+            rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])"
+        )
+
+    # Track allowed product-name spans so a shorter catalog name that is
+    # merely part of an allowed full name does not create a false positive.
+    allowed_spans = []
+    for allowed_name in allowed_names:
+        allowed_spans.extend(
+            (match.start(), match.end())
+            for match in phrase_pattern(allowed_name).finditer(response_text)
+        )
+
+    generic_single_word_names = {
+        "lemari", "meja", "kursi", "rak", "etalase", "kaca",
+        "aluminium", "alumunium", "acp", "kusen", "partisi",
+        "pintu", "rolling", "door", "dapur", "kitchen", "set",
+        "sofa", "bed", "tv", "buffet", "bufet", "mebel",
+        "furniture", "produk",
+    }
+
+    for item in catalog_products or []:
+        if not isinstance(item, dict) or item.get("id") is None:
+            continue
+        if str(item["id"]) in allowed_ids:
+            continue
+
+        name = normalize_name(item.get("name"))
+        if not name or name in allowed_names:
+            continue
+
+        tokens = name.split()
+
+        # Single generic words are too ambiguous in ordinary conversation.
+        # Distinctive single-word catalog names remain detectable.
+        if len(tokens) == 1 and (
+            len(tokens[0]) < 6
+            or tokens[0] in generic_single_word_names
+        ):
+            continue
+
+        for match in phrase_pattern(name).finditer(response_text):
+            is_only_inside_allowed_name = any(
+                allowed_start <= match.start()
+                and match.end() <= allowed_end
+                for allowed_start, allowed_end in allowed_spans
+            )
+            if not is_only_inside_allowed_name:
+                return True
+
+    return False
+
+
+def build_previous_recommendation_scope_fallback(products) -> str:
+    """Provide a safe response limited to the previous recommendation cards."""
+    names = [
+        str(item.get("name")).strip()
+        for item in products or []
+        if isinstance(item, dict) and item.get("name")
+    ]
+    names_text = "; ".join(names)
+    prefix = (
+        f"Saya akan membatasi perbandingan pada produk yang tadi ditampilkan: "
+        f"{names_text}. "
+        if names_text else
+        "Saya akan membatasi perbandingan pada daftar rekomendasi sebelumnya. "
+    )
+    return (
+        prefix
+        + "Data katalog yang tersedia belum cukup untuk memastikan dimensi dan "
+        "mekanisme bukaan setiap produk. Untuk menentukan pilihan yang paling "
+        "hemat ruang, perlu dibandingkan lebar, kedalaman, serta ruang bukaan "
+        "aktual. Saya tidak akan menyimpulkan spesifikasi yang belum tercatat. "
+        "CS AGM dapat membantu mengonfirmasi ukuran dan detail produknya."
+    )
+
+
 def get_product_comparison_segments(prompt: str) -> list[str]:
     """Return individual product sides from an explicit catalog comparison."""
     lower = " ".join((prompt or "").casefold().split())
@@ -2013,18 +2218,145 @@ def generate_ai_response(
             backfill_recommendations=True,
         )
 
-    # Follow-up factual questions about previously recommended products
-    # must use only those recommendation IDs, resolved against current catalog.
-    if is_previous_recommendation_fact_query(user_prompt):
+    # Comparison/selection follow-ups are restricted to the latest recommendation IDs.
+    if is_previous_recommendation_comparison_query(user_prompt):
+        previous_context = extract_previous_recommendation_context(session_history)
+        catalog_source = (
+            catalog_snapshot if catalog_snapshot is not None else products
+        )
         previous_products = extract_previous_recommendation_products(
             session_history,
-            catalog_snapshot if catalog_snapshot is not None else products,
+            catalog_source,
+        )
+
+        if not previous_context or not previous_products:
+            return (
+                "Saya belum dapat menemukan daftar produk yang dimaksud dari "
+                "rekomendasi sebelumnya. Silakan kirim ulang daftar produknya "
+                "agar saya dapat membandingkannya secara akurat."
+            )
+
+        allowed_fields = (
+            "id", "name", "category", "subcategory", "description",
+            "material", "dimensions", "length", "width", "depth", "height",
+            "door_count", "price", "discount", "stock", "unit",
+        )
+        scoped_records = [
+            {
+                key: item[key]
+                for key in allowed_fields
+                if key in item and item[key] is not None
+            }
+            for item in previous_products
+        ]
+
+        comparison_prompt = (
+            "Anda adalah AGM Assistant. Jawab pertanyaan lanjutan tentang "
+            "perbandingan/pemilihan produk dari rekomendasi terakhir.\n"
+            "BATASAN WAJIB:\n"
+            "1. HANYA bahas produk di ALLOWED_PRODUCTS.\n"
+            "2. DILARANG memperkenalkan atau menyebut produk katalog lain.\n"
+            "3. Gunakan hanya fakta yang tercantum pada data produk.\n"
+            "4. Jangan mengarang ukuran, material, jenis pintu, kapasitas, atau harga.\n"
+            "5. Bila data tidak cukup untuk menentukan pilihan, jelaskan keterbatasannya.\n"
+            "6. Jawab ringkas dalam Bahasa Indonesia.\n\n"
+            "PERMINTAAN REKOMENDASI ASLI:\n"
+            + str(previous_context.get("prompt") or "")
+            + "\n\nALLOWED_PRODUCTS:\n"
+            + json.dumps(scoped_records, ensure_ascii=False, default=str)
+            + "\n\nPERTANYAAN LANJUTAN:\n"
+            + str(user_prompt)
+        )
+
+        laya_context = build_laya_advisory_context(user_prompt)
+        if laya_context:
+            comparison_prompt += "\n\n" + laya_context
+
+        try:
+            comparison_response = call_hermes_cli(
+                comparison_prompt,
+                conversation_id=conversation_id,
+                history=[],
+            )
+        except Exception as comparison_error:
+            print(
+                "Previous recommendation comparison failed safely: "
+                f"{comparison_error}",
+                flush=True,
+            )
+            return build_previous_recommendation_scope_fallback(
+                previous_products
+            )
+
+        if (
+            not comparison_response
+            or contains_unlisted_catalog_product_mention(
+                comparison_response,
+                previous_products,
+                catalog_source,
+            )
+        ):
+            return build_previous_recommendation_scope_fallback(
+                previous_products
+            )
+
+        return str(comparison_response).strip()
+
+    # Follow-up factual questions use the latest recommendation IDs.
+    if is_previous_recommendation_fact_query(user_prompt):
+        catalog_source = (
+            catalog_snapshot if catalog_snapshot is not None else products
+        )
+        previous_products = extract_previous_recommendation_products(
+            session_history,
+            catalog_source,
         )
 
         if previous_products:
-            factual_response = catalog_fact_response(
+            named_catalog_products = match_named_catalog_products(
+                user_prompt,
+                catalog_source,
+            )
+            named_previous_products = match_named_catalog_products(
                 user_prompt,
                 previous_products,
+            )
+
+            if named_catalog_products:
+                # An explicitly named catalog product can be answered even
+                # when it was not part of the previous recommendation cards.
+                # Exact catalog matches take precedence over recommendation scope.
+                factual_products = named_catalog_products
+            else:
+                normalized_prompt = " ".join(
+                    (user_prompt or "").casefold().split()
+                )
+                has_product_placeholder = bool(re.search(
+                    r"\[[^\]]*(?:nama\s+produk|produk\s+lain)[^\]]*\]",
+                    user_prompt or "",
+                    re.IGNORECASE,
+                ))
+                explicitly_outside_scope = has_product_placeholder or bool(re.search(
+                    r"\b(?:tidak\s+termasuk|di\s+luar|bukan)\b.{0,120}"
+                    r"\b(?:rekomendasi|pilihan|daftar)\b|"
+                    r"\b(?:rekomendasi|pilihan|daftar)\b.{0,120}"
+                    r"\b(?:tidak\s+termasuk|di\s+luar|bukan)\b",
+                    normalized_prompt,
+                ))
+
+                if explicitly_outside_scope:
+                    return (
+                        "Nama produk belum dapat diidentifikasi dari permintaan tersebut. "
+                        "Silakan ganti placeholder dengan nama produk yang sebenarnya. "
+                        "Saya tidak akan menggantinya dengan produk rekomendasi sebelumnya."
+                    )
+
+                # General questions still refer to all previous recommendations.
+                factual_products = previous_products
+
+            factual_response = catalog_fact_response(
+                user_prompt,
+                factual_products,
             )
             if factual_response:
                 return factual_response
