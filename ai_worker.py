@@ -922,6 +922,434 @@ def is_new_custom_design_request(prompt: str) -> bool:
     return bool(has_creation and has_design_term and has_custom_item)
 
 
+
+
+_DESIGN_MUTATION_ACTION = re.compile(
+    r"\b(?:ubah(?:in)?|mengubah|ganti(?:kan|in)?|mengganti|diganti|"
+    r"tambahkan|menambahkan|tambah(?:in|kan)?|hapus|menghapus|"
+    r"hilangkan|menghilangkan|kurangi|mengurangi|naikkan|turunkan|"
+    r"perbesar|perkecil|jadikan|setel|atur|revisi|modifikasi)\b",
+    re.IGNORECASE,
+)
+
+
+def _design_clauses(prompt):
+    text = str(prompt or "")
+    parts = re.split(
+        r"[,;.!?\n]+|"
+        r"\b(?:dan|serta|tetapi|tapi|namun)\s+"
+        r"(?=(?:jangan|tidak|tak|bukan|tetap|pertahankan|biarkan|jaga)\b)",
+        text,
+        flags=re.IGNORECASE,
+    )
+    return [part.strip().casefold() for part in parts if part.strip()]
+
+
+def _design_action_is_negated(clause, action_match):
+    prefix = clause[:action_match.start()].rstrip()
+    return bool(re.search(
+        r"\b(?:jangan|tidak|tak|bukan|tanpa|hindari|dilarang)"
+        r"(?:\s+\w+){0,2}\s*$",
+        prefix,
+        re.IGNORECASE,
+    ))
+
+
+def _design_field_action(prompt, patterns):
+    """Accept only positive change actions that target a field in the same clause."""
+    for clause in _design_clauses(prompt):
+        for action in _DESIGN_MUTATION_ACTION.finditer(clause):
+            if _design_action_is_negated(clause, action):
+                continue
+            if any(
+                re.search(pattern, clause, re.IGNORECASE)
+                for pattern in patterns
+            ):
+                return action.group(0).casefold()
+    return None
+
+
+def _dimension_patterns(dimension):
+    return {
+        "length": (r"\bsisi\s*a\b", r"\bpanjang\b", r"\blength\b"),
+        "width": (r"\bsisi\s*b\b", r"\blebar\b", r"\bwidth\b"),
+        "depth": (r"\bkedalaman\b", r"\bdepth\b"),
+        "height": (r"\btinggi(?:\s+meja)?\b", r"\bheight\b"),
+    }[dimension]
+
+
+def _extract_explicit_dimension(prompt, dimension, target_unit="cm"):
+    """Extract the customer's number, preferring the value after 'menjadi'."""
+    for clause in _design_clauses(prompt):
+        if not _design_field_action(
+            clause, _dimension_patterns(dimension)
+        ):
+            continue
+
+        field_match = None
+        for pattern in _dimension_patterns(dimension):
+            field_match = re.search(pattern, clause, re.IGNORECASE)
+            if field_match:
+                break
+
+        if not field_match:
+            continue
+
+        tail = clause[field_match.end():]
+        value_pattern = r"(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?"
+        preferred = re.search(
+            r"\b(?:menjadi|jadi|sebesar|ke)\s*" + value_pattern,
+            tail,
+            re.IGNORECASE,
+        )
+        if preferred:
+            number_match = preferred
+        else:
+            matches = list(re.finditer(value_pattern, tail, re.IGNORECASE))
+            if not matches:
+                continue
+            number_match = matches[-1]
+
+        try:
+            value = float(number_match.group(1).replace(",", "."))
+        except (TypeError, ValueError):
+            continue
+
+        source_unit = (number_match.group(2) or target_unit or "cm").casefold()
+        target = (target_unit or "cm").casefold()
+        to_cm = {"mm": 0.1, "cm": 1.0, "m": 100.0}
+        to_target = {"mm": 10.0, "cm": 1.0}
+
+        if source_unit not in to_cm or target not in to_target:
+            continue
+
+        converted = value * to_cm[source_unit] * to_target[target]
+        return int(converted) if converted.is_integer() else converted
+
+    return None
+
+
+def merge_design_state_with_user_intent(previous, candidate, user_prompt):
+    """
+    Keep the previous snapshot as the source of truth.
+    Accept candidate fields only when the customer explicitly requested them.
+    """
+    candidate = candidate if isinstance(candidate, dict) else {}
+    previous = previous if isinstance(previous, dict) else {}
+
+    if not previous or is_new_custom_design_request(user_prompt):
+        result = dict(candidate)
+        result.pop("type", None)
+        return result
+
+    merged = dict(previous)
+
+    scalar_fields = {
+        "subcategory": (r"\bsubkategori\b",),
+        "style": (r"\bgaya\b", r"\bstyle\b"),
+        "shape": (r"\bbentuk\b", r"\bshape\b", r"\blayout\b", r"\bkonfigurasi\b"),
+        "color": (r"\bwarna\b", r"\bcolor\b"),
+        "finish": (r"\bfinishing\b", r"\bfinish\b"),
+        "capacity": (r"\bkapasitas\b",),
+        "sections": (r"\bjumlah\s+(?:pintu|sekat|laci|rak)\b",),
+        "notes": (r"\bcatatan\b", r"\bnotes\b"),
+    }
+
+    for field, patterns in scalar_fields.items():
+        if _design_field_action(user_prompt, patterns) and field in candidate:
+            if candidate[field] is not None:
+                merged[field] = candidate[field]
+
+    # Update only the material component explicitly targeted by the customer.
+    old_material = previous.get("material")
+    new_material = candidate.get("material")
+    material_patterns = (
+        r"\bmaterial\b", r"\bbahan\b", r"\brangka\b", r"\bframe\b",
+        r"\bpanel\b", r"\bacp\b", r"\bkaca\b", r"\bglass\b",
+    )
+
+    if _design_field_action(user_prompt, material_patterns) and new_material is not None:
+        if isinstance(old_material, dict) and isinstance(new_material, dict):
+            material = dict(old_material)
+            component_patterns = {
+                "frame": (r"\brangka\b", r"\bframe\b"),
+                "panel": (r"\bpanel\b", r"\bacp\b"),
+                "glass": (r"\bkaca\b", r"\bglass\b"),
+                "top": (r"\bpermukaan\b", r"\btop\b"),
+            }
+            component_targeted = _design_field_action(
+                user_prompt,
+                (
+                    r"\brangka\b", r"\bframe\b",
+                    r"\bpanel\b", r"\bpermukaan\b", r"\btop\b",
+                ),
+            )
+            generic_action = (
+                _design_field_action(
+                    user_prompt, (r"\bmaterial\b", r"\bbahan\b")
+                )
+                if not component_targeted else None
+            )
+            for key, value in new_material.items():
+                patterns = component_patterns.get(
+                    str(key).casefold(),
+                    (rf"\b{re.escape(str(key).casefold())}\b",),
+                )
+                if generic_action or _design_field_action(user_prompt, patterns):
+                    material[key] = value
+            merged["material"] = material
+        elif _design_field_action(user_prompt, (r"\bmaterial\b", r"\bbahan\b")):
+            merged["material"] = new_material
+
+    # A color change on an ACP panel may also update the panel material label.
+    panel_color_action = (
+        _design_field_action(user_prompt, (r"\bwarna\b", r"\bcolor\b"))
+        and re.search(r"\b(?:panel|acp)\b", user_prompt, re.IGNORECASE)
+    )
+    if (
+        panel_color_action
+        and isinstance(old_material, dict)
+        and isinstance(new_material, dict)
+        and new_material.get("panel") is not None
+    ):
+        material = dict(merged.get("material") or old_material)
+        material["panel"] = new_material["panel"]
+        merged["material"] = material
+
+    # Preserve existing requirements unless a feature change was requested.
+    requirement_patterns = (
+        r"\bfitur\b", r"\bkebutuhan\b", r"\bkompor\b", r"\bsink\b",
+        r"\bwastafel\b", r"\bwestafel\b", r"\boven\b", r"\bmicrowave\b",
+        r"\bstop\s*kontak\b", r"\blaci\b", r"\brak\b",
+    )
+    requirement_action = _design_field_action(user_prompt, requirement_patterns)
+    if requirement_action and isinstance(candidate.get("requirements"), list):
+        new_items = candidate["requirements"]
+        old_items = previous.get("requirements")
+        old_items = old_items if isinstance(old_items, list) else []
+
+        if requirement_action.startswith(("tambah", "menambahkan")):
+            combined = list(old_items)
+            for item in new_items:
+                if item not in combined:
+                    combined.append(item)
+            merged["requirements"] = combined
+        else:
+            merged["requirements"] = list(new_items)
+
+    # Only dimensions explicitly targeted by a change instruction may change.
+    old_dims = previous.get("dimensions")
+    new_dims = candidate.get("dimensions")
+    old_dims = old_dims if isinstance(old_dims, dict) else {}
+    new_dims = new_dims if isinstance(new_dims, dict) else {}
+    dimensions = dict(old_dims)
+
+    legacy_keys = {
+        "length": "width",
+        "width": "depth",
+        "height": "height",
+    }
+
+    for dimension in ("length", "width", "depth", "height"):
+        if not _design_field_action(
+            user_prompt, _dimension_patterns(dimension)
+        ):
+            continue
+
+        value = new_dims.get(dimension)
+        if value is None and dimension in legacy_keys:
+            value = candidate.get(legacy_keys[dimension])
+
+        explicit_value = _extract_explicit_dimension(
+            user_prompt,
+            dimension,
+            str(old_dims.get("unit") or "cm"),
+        )
+        if explicit_value is not None:
+            value = explicit_value
+
+        if value is not None:
+            dimensions[dimension] = value
+
+    if _design_field_action(user_prompt, (r"\bsatuan\b", r"\bunit\b")):
+        if new_dims.get("unit") in ("cm", "mm"):
+            dimensions["unit"] = new_dims["unit"]
+
+    if dimensions:
+        merged["dimensions"] = dimensions
+
+    # Never let legacy top-level numbers bypass the field-level guard.
+    merged.pop("width", None)
+    merged.pop("depth", None)
+    merged.pop("height", None)
+    merged.pop("type", None)
+    return merged
+
+
+def design_state_core_changed(previous, updated):
+    """Compare customer-facing fields, excluding version and visualization."""
+    ignored = {"version", "visualization"}
+    before = {
+        key: value for key, value in (previous or {}).items()
+        if key not in ignored
+    }
+    after = {
+        key: value for key, value in (updated or {}).items()
+        if key not in ignored
+    }
+    return before != after
+
+
+def is_design_state_summary_query(prompt):
+    lower = " ".join((prompt or "").casefold().split())
+
+    wants_summary = bool(re.search(
+        r"\b(?:sebut(?:kan)? kembali|menyebut kembali|ingatkan|"
+        r"rangkuman|ringkasan|ringkas)\b|"
+        r"\bapa\s+(?:saja\s+)?(?:ukuran|spesifikasi|detail)\b",
+        lower,
+    ))
+    has_design_detail = bool(re.search(
+        r"\b(?:desain|rancangan|ukuran|spesifikasi|material|bahan|"
+        r"bentuk|dimensi|fitur)\b",
+        lower,
+    ))
+
+    change_targets = (
+        (r"\bwarna\b", r"\bcolor\b"),
+        (r"\bpanjang\b", r"\bsisi\s*a\b", r"\bsisi\s*b\b"),
+        (r"\blebar\b", r"\bkedalaman\b", r"\btinggi\b"),
+        (r"\bmaterial\b", r"\bbahan\b", r"\brangka\b", r"\bpanel\b"),
+        (r"\bfitur\b", r"\bkompor\b", r"\bsink\b", r"\bwastafel\b"),
+        (r"\bbentuk\b", r"\bshape\b"),
+    )
+    is_actual_change = any(
+        _design_field_action(prompt, patterns)
+        for patterns in change_targets
+    )
+
+    return wants_summary and has_design_detail and not is_actual_change
+
+
+def build_design_state_summary(state):
+    """Produce a deterministic summary from the stored design snapshot."""
+    if not isinstance(state, dict):
+        return "Spesifikasi desain belum tersedia."
+
+    labels = {
+        "kitchen_set": "Kitchen Set",
+        "dining_table": "Meja Makan",
+        "wardrobe": "Lemari Pakaian",
+        "sofa": "Sofa",
+        "tv_cabinet": "Meja TV",
+        "chair": "Kursi",
+        "table": "Meja",
+    }
+    category = str(state.get("category") or state.get("type") or "other")
+    lines = [
+        "Berikut spesifikasi "
+        + labels.get(category, category.replace("_", " ").title())
+        + " yang tersimpan:"
+    ]
+
+    shape = state.get("shape")
+    if shape:
+        lines.append(f"- Bentuk: {shape}")
+
+    dims = state.get("dimensions")
+    dims = dims if isinstance(dims, dict) else {}
+    unit = dims.get("unit") or "cm"
+    is_l = bool(re.search(r"\bl(?:[- ]?shape)?\b", str(shape or ""), re.I))
+
+    for key, label in (
+        ("length", "Sisi A" if is_l else "Panjang"),
+        ("width", "Sisi B" if is_l else "Lebar"),
+        ("depth", "Kedalaman"),
+        ("height", "Tinggi Meja" if category == "kitchen_set" else "Tinggi"),
+    ):
+        if dims.get(key) is not None:
+            lines.append(f"- {label}: {dims[key]} {unit}")
+
+    material = state.get("material")
+    if isinstance(material, dict):
+        material_labels = {
+            "frame": "Rangka",
+            "panel": "Panel",
+            "glass": "Kaca",
+            "top": "Permukaan",
+        }
+        parts = [
+            f"{material_labels.get(str(key).casefold(), str(key))}: {value}"
+            for key, value in material.items()
+            if value not in (None, "")
+        ]
+        if parts:
+            lines.append("- Material: " + "; ".join(parts))
+    elif material:
+        lines.append(f"- Material: {material}")
+
+    if state.get("color"):
+        lines.append(f"- Warna: {state['color']}")
+    if state.get("finish"):
+        lines.append(f"- Finishing: {state['finish']}")
+
+    requirements = state.get("requirements")
+    lines.append(
+        "- Fitur / kebutuhan: " + ", ".join(str(x) for x in requirements)
+        if isinstance(requirements, list) and requirements
+        else "- Fitur / kebutuhan: Belum ditentukan"
+    )
+    lines.append("Rangkuman ini berasal dari draf tersimpan dan tidak mengubah spesifikasi.")
+    return "\n".join(lines)
+
+
+def is_active_design_price_query(prompt, active_design_state):
+    """Separate explicit custom-design quotes from generic product-price queries."""
+    if not isinstance(active_design_state, dict):
+        return False
+
+    lower = " ".join((prompt or "").casefold().split())
+    if not re.search(
+        r"\b(?:harga|berapa|biaya|estimasi|ongkos|harganya|biayanya)\b",
+        lower,
+    ):
+        return False
+
+    # Explicit catalog wording must retain the catalog factual route.
+    if re.search(r"\bkatalog\b|\bproduk\s+katalog\b", lower):
+        return False
+
+    # A design must be explicitly referenced; category alone is not enough.
+    return bool(re.search(
+        r"\b(?:custom|desain|rancangan)\b|"
+        r"\bukuran\s+(?:tersebut|ini|itu|sebelumnya|tadi)\b|"
+        r"\bspesifikasi\s+(?:tersebut|ini|itu|sebelumnya|tadi)\b|"
+        r"\bberdasarkan\s+(?:ukuran|spesifikasi)\b|"
+        r"\b(?:sisi\s+a|sisi\s+b)\b|"
+        r"\b(?:ukuran|spesifikasi)\s+yang\s+saya\s+"
+        r"(?:sebut|berikan|kirim)\b|"
+        r"\bdesain\s+(?:saya|sebelumnya|tadi|tersebut)\b",
+        lower,
+    ))
+
+
+def active_design_price_response(state):
+    category = str(
+        state.get("category") or state.get("type") or "furniture custom"
+    ).replace("_", " ")
+    shape = state.get("shape")
+    shape_text = f" berbentuk {shape}" if shape else ""
+
+    return (
+        f"Untuk {category}{shape_text} dengan spesifikasi desain yang sedang "
+        "dibahas, harga final perlu dihitung berdasarkan ukuran, material, "
+        "warna, dan fitur yang dipilih. Silakan ajukan desain kepada Admin AGM "
+        "agar mendapatkan estimasi harga dan konfirmasi pengerjaan. Harga "
+        "produk katalog lain tidak dapat dijadikan harga final untuk desain custom ini."
+    )
+
+
+
 def generate_ai_response(
     user_prompt: str,
     full_prompt: str,
@@ -941,6 +1369,23 @@ def generate_ai_response(
         isinstance(active_design_state, dict)
         and bool(active_design_state.get("category") or active_design_state.get("type"))
     )
+
+    # Answer design recap from the stored snapshot, without a model or catalog call.
+    if is_design_state_summary_query(user_prompt):
+        if has_active_design_state:
+            return build_design_state_summary(active_design_state)
+        return (
+            "Saya belum menemukan draf desain aktif dalam percakapan ini. "
+            "Silakan kirim ulang bentuk, ukuran, material, warna, dan fitur desain "
+            "agar saya dapat merangkumnya dengan akurat."
+        )
+
+    # A custom quote must not be routed into catalog facts or product cards.
+    if (
+        has_active_design_state
+        and is_active_design_price_query(user_prompt, active_design_state)
+    ):
+        return active_design_price_response(active_design_state)
 
     # A revision without its previous snapshot must ask for context, never dump catalog products.
     if (
@@ -1307,9 +1752,13 @@ def normalize_hermes_product_block(
             "id": item.get("id"),
             "name": item.get("name"),
             "subcategory": item.get("subcategory") or item.get("category"),
-            "price": price,
-            "discount": discount,
-            "final_price": max(0, price - discount),
+            "price": price if price > 0 else None,
+            "discount": discount if price > 0 else None,
+            "final_price": (
+                max(0, price - discount)
+                if price > 0 and max(0, price - discount) > 0
+                else None
+            ),
             "stock": item.get("stock", 0),
             "unit": item.get("unit", "Pcs"),
             "image_url": image_url,
@@ -1617,9 +2066,23 @@ def catalog_fact_response(prompt: str, items):
         final_price = max(0, price - discount)
         formatted_price = f"{final_price:,.0f}".replace(",", ".")
         if "harga" in lower:
+            if price <= 0:
+                price_text = "harga belum tercatat atau belum tersedia di katalog"
+            elif final_price > 0:
+                price_text = f"harga referensi katalog Rp {formatted_price}"
+            elif discount > 0:
+                original_formatted = f"{price:,.0f}".replace(",", ".")
+                discount_formatted = f"{discount:,.0f}".replace(",", ".")
+                price_text = (
+                    f"harga dasar katalog Rp {original_formatted} dengan "
+                    f"diskon tercatat Rp {discount_formatted}; nominal akhir "
+                    "perlu dikonfirmasi CS"
+                )
+            else:
+                price_text = f"harga referensi katalog Rp {formatted_price}"
             lines.append(
-                f"- **{name}**: harga referensi katalog Rp {formatted_price} "
-                f"(belum dikonfirmasi CS); stok tercatat "
+                f"- **{name}**: {price_text} "
+                f"(perlu konfirmasi CS); stok tercatat "
                 f"{item.get('stock', 0)} {item.get('unit', 'Pcs')} "
                 f"(belum dikonfirmasi CS)."
             )
@@ -2230,8 +2693,11 @@ def process_ai_job(job):
         try:
             parsed, design_state_block = extract_json_design_state_block(ai_response_text)
             if isinstance(parsed, dict) and parsed:
-                # Preserve previous design fields unless explicitly updated.
+                # Only accept state fields explicitly targeted by the customer.
                 previous = incoming_design_state if isinstance(incoming_design_state, dict) else {}
+                parsed = merge_design_state_with_user_intent(
+                    previous, parsed, user_prompt
+                )
                 previous_dims = previous.get('dimensions')
                 parsed_dims = parsed.get('dimensions')
                 parsed = {**previous, **parsed}
@@ -2282,44 +2748,55 @@ def process_ai_job(job):
                 parsed.pop('depth', None)
                 parsed.pop('height', None)
 
-                # Versioning & Visualization State Lifecycle Guarantee
+                # Increment the version only when customer-facing fields changed.
                 if incoming_design_state and isinstance(incoming_design_state, dict):
                     raw_prev_ver = incoming_design_state.get('version', 1)
                     try:
                         prev_ver = max(1, int(raw_prev_ver))
                     except (TypeError, ValueError, OverflowError):
                         prev_ver = 1
-                    parsed['version'] = prev_ver + 1
 
-                    # Inherit or set stale visualization status if state changed
+                    state_changed = design_state_core_changed(previous, parsed)
+                    parsed['version'] = prev_ver + 1 if state_changed else prev_ver
                     raw_prev_vis = incoming_design_state.get('visualization')
                     prev_vis = raw_prev_vis if isinstance(raw_prev_vis, dict) else {}
-                    raw_new_vis = parsed.get('visualization')
-                    new_vis = dict(raw_new_vis) if isinstance(raw_new_vis, dict) else {}
 
-                    if prev_vis.get('status') == 'ready':
-                        new_vis['status'] = 'stale'
-                        new_vis['imageUrl'] = prev_vis.get('imageUrl') # Retain as previous reference
-                        new_vis['designVersion'] = prev_vis.get('designVersion', prev_ver)
-                        # Preserve history
-                        raw_history = prev_vis.get('visualizationHistory')
-                        hist = [h for h in raw_history if isinstance(h, dict)] if isinstance(raw_history, list) else []
-                        if prev_vis.get('imageUrl') and not any(h.get('imageUrl') == prev_vis.get('imageUrl') for h in hist):
-                            hist.append({
-                                'designVersion': prev_vis.get('designVersion', prev_ver),
-                                'imageUrl': prev_vis.get('imageUrl'),
-                                'generatedAt': prev_vis.get('generatedAt')
-                            })
-                        new_vis['visualizationHistory'] = hist
-                    elif not new_vis.get('status'):
-                        new_vis['status'] = 'not_configured'
-                        new_vis['designVersion'] = parsed['version']
-                        raw_history = prev_vis.get('visualizationHistory')
-                        new_vis['visualizationHistory'] = (
-                            [h for h in raw_history if isinstance(h, dict)]
-                            if isinstance(raw_history, list) else []
+                    if not state_changed:
+                        parsed['visualization'] = (
+                            dict(prev_vis) if prev_vis
+                            else {'status': 'not_configured', 'designVersion': prev_ver}
                         )
-                    parsed['visualization'] = new_vis
+                    else:
+                        raw_new_vis = parsed.get('visualization')
+                        new_vis = dict(raw_new_vis) if isinstance(raw_new_vis, dict) else {}
+
+                        if prev_vis.get('status') == 'ready':
+                            new_vis['status'] = 'stale'
+                            new_vis['imageUrl'] = prev_vis.get('imageUrl')
+                            new_vis['designVersion'] = prev_vis.get('designVersion', prev_ver)
+                            raw_history = prev_vis.get('visualizationHistory')
+                            hist = (
+                                [h for h in raw_history if isinstance(h, dict)]
+                                if isinstance(raw_history, list) else []
+                            )
+                            if prev_vis.get('imageUrl') and not any(
+                                h.get('imageUrl') == prev_vis.get('imageUrl') for h in hist
+                            ):
+                                hist.append({
+                                    'designVersion': prev_vis.get('designVersion', prev_ver),
+                                    'imageUrl': prev_vis.get('imageUrl'),
+                                    'generatedAt': prev_vis.get('generatedAt')
+                                })
+                            new_vis['visualizationHistory'] = hist
+                        elif not new_vis.get('status'):
+                            new_vis['status'] = 'not_configured'
+                            new_vis['designVersion'] = parsed['version']
+                            raw_history = prev_vis.get('visualizationHistory')
+                            new_vis['visualizationHistory'] = (
+                                [h for h in raw_history if isinstance(h, dict)]
+                                if isinstance(raw_history, list) else []
+                            )
+                        parsed['visualization'] = new_vis
                 else:
                     try:
                         parsed['version'] = max(1, int(parsed.get('version', 1)))
