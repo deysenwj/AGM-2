@@ -970,6 +970,21 @@ class AssistantDesignIntegrityEdgeCaseTests(unittest.TestCase):
         self.assertEqual(merged["material"]["frame"], "aluminium hitam")
         self.assertEqual(merged["material"]["panel"], "ACP putih")
 
+    def test_negated_panel_color_survives_positive_frame_color_change(self):
+        candidate = {
+            "material": {
+                "frame": "aluminium hitam",
+                "panel": "ACP hitam"
+            }
+        }
+        merged = ai_worker.merge_design_state_with_user_intent(
+            self.state,
+            candidate,
+            "Jangan ubah warna panel ACP, tetapi ubah warna rangka menjadi hitam."
+        )
+        self.assertEqual(merged["material"]["frame"], "aluminium hitam")
+        self.assertEqual(merged["material"]["panel"], "ACP putih")
+
     def test_generic_kitchen_price_is_not_assumed_custom_quote(self):
         self.assertFalse(
             ai_worker.is_active_design_price_query(

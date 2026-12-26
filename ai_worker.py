@@ -1106,9 +1106,10 @@ def merge_design_state_with_user_intent(previous, candidate, user_prompt):
             merged["material"] = new_material
 
     # A color change on an ACP panel may also update the panel material label.
-    panel_color_action = (
-        _design_field_action(user_prompt, (r"\bwarna\b", r"\bcolor\b"))
-        and re.search(r"\b(?:panel|acp)\b", user_prompt, re.IGNORECASE)
+    panel_color_action = any(
+        _design_field_action(clause, (r"\bwarna\b", r"\bcolor\b"))
+        and re.search(r"\b(?:panel|acp)\b", clause, re.IGNORECASE)
+        for clause in _design_clauses(user_prompt)
     )
     if (
         panel_color_action
