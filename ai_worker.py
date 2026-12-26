@@ -347,7 +347,8 @@ Jika merekomendasikan produk dari katalog, sertakan blok JSON di AKHIR balasan:
 ```json_product_recommendations
 [{"id":"...","name":"...","subcategory":"...","price":0,"discount":0,"final_price":0,"stock":0,"unit":"Pcs","image_url":"..."}]
 ```
-- MAKSIMAL 3 produk dalam satu rekomendasi. Pilih produk paling relevan.
+- Jika pelanggan tidak menyebut jumlah, pilih maksimal 3 produk paling relevan dalam satu rekomendasi.
+- Jika pelanggan secara eksplisit meminta jumlah tertentu, pilih hingga jumlah tersebut, dengan batas maksimal 5 produk per balasan. Jangan menyatakan bahwa sistem hanya dapat menampilkan 3 produk.
 - HANYA produk yang memiliki image_url pada data katalog.
 - JANGAN mengarang id, harga, stok, atau image_url.
 - Nilai harga dan stok dalam blok hanya data referensi internal untuk kartu produk, bukan konfirmasi final kepada pelanggan.
@@ -468,10 +469,20 @@ def load_project_context() -> str:
 
 
 def extract_door_count(text: str):
-    match = re.search(r"\b(\d+|satu|dua|tiga|empat|lima|enam|delapan)\s*(?:pintu|pt)\b", text.lower())
+    match = re.search(
+        r"\b(\d+|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\s*(?:pintu|pt)\b",
+        (text or "").casefold(),
+    )
     if not match:
         return None
-    return {"satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5, "enam": 6, "delapan": 8}.get(match.group(1), int(match.group(1)) if match.group(1).isdigit() else None)
+
+    number_words = {
+        "satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5,
+        "enam": 6, "tujuh": 7, "delapan": 8, "sembilan": 9,
+        "sepuluh": 10,
+    }
+    token = match.group(1)
+    return number_words.get(token, int(token) if token.isdigit() else None)
 
 
 def product_matches_constraints(item, prompt: str) -> bool:
@@ -608,6 +619,167 @@ def is_catalog_recommendation_intent(prompt: str) -> bool:
     )
     return any(re.search(pattern, lower) for pattern in patterns)
 
+
+
+def extract_requested_recommendation_count(
+    prompt: str,
+    default: int = 3,
+) -> int:
+    """Read an explicit requested product count; default to three, cap at five."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    number_values = {
+        "1": 1, "satu": 1,
+        "2": 2, "dua": 2,
+        "3": 3, "tiga": 3,
+        "4": 4, "empat": 4,
+        "5": 5, "lima": 5,
+        "6": 6, "enam": 6,
+        "7": 7, "tujuh": 7,
+        "8": 8, "delapan": 8,
+        "9": 9, "sembilan": 9,
+        "10": 10, "sepuluh": 10,
+    }
+    number_pattern = (
+        r"(?P<count>10|[1-9]|sepuluh|sembilan|delapan|"
+        r"tujuh|enam|lima|empat|tiga|dua|satu)"
+    )
+    product_terms = (
+        r"(?:produk|pilihan|rekomend\w*|lemari|wardrobe|meja|rak|"
+        r"etalase|kitchen(?:\s+set)?|dapur|backdrop|partisi|kusen|kabinet)"
+    )
+
+    patterns = (
+        rf"\b(?:rekomend\w*|sarankan|pilihkan|carikan|berikan|"
+        rf"tampilkan|sediakan|minta|meminta)\b\s+(?:sebanyak\s+)?"
+        rf"{number_pattern}\b",
+        rf"\b{number_pattern}\s+{product_terms}\b",
+    )
+
+    for pattern in patterns:
+        match = re.search(pattern, lower)
+        if match:
+            return min(number_values[match.group("count")], 5)
+
+    return max(1, min(int(default), 5))
+
+
+def is_recommendation_count_correction(prompt: str) -> bool:
+    """Detect a complaint that an explicitly requested product count was not met."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    explicit_request = bool(re.search(
+        r"\b(?:minta|meminta|ingin|mau)\s+(?:sebanyak\s+)?"
+        r"(?:10|[1-9]|sepuluh|sembilan|delapan|tujuh|enam|"
+        r"lima|empat|tiga|dua|satu)\b",
+        lower,
+    ))
+    correction_signal = bool(re.search(
+        r"\b(?:kenapa|mengapa|kok|hanya|cuma|kurang|"
+        r"bukan|padahal)\b",
+        lower,
+    ))
+    return explicit_request and correction_signal
+
+def is_previous_recommendation_fact_query(prompt: str) -> bool:
+    """Detect a factual question referring to a prior recommendation."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    asks_catalog_fact = bool(re.search(
+        r"\b(?:harga|stok|diskon|subkategori|deskripsi|bahan|material)\b",
+        lower,
+    ))
+    refers_to_previous_recommendation = bool(re.search(
+        r"\b(?:rekomend\w*|"
+        r"pilihan\s+(?:tadi|sebelumnya|tersebut|itu)|"
+        r"produk\s+(?:tadi|sebelumnya|tersebut|itu)|"
+        r"yang\s+(?:anda\s+)?rekomendasikan)\b",
+        lower,
+    ))
+
+    return asks_catalog_fact and refers_to_previous_recommendation
+
+
+
+def extract_previous_recommendation_context(session_history):
+    """Return the user prompt and cards from the latest prior recommendation turn."""
+    recommendation_pattern = re.compile(
+        r"^[ \t]*`{0,3}[ \t]*json_product_recommendations\b[^\r\n]*\r?\n"
+        r"([\s\S]*?)(?:^[ \t]*`{3,}[ \t]*(?:\r?\n|$)|\Z)",
+        re.IGNORECASE | re.MULTILINE,
+    )
+    history = session_history or []
+
+    for index in range(len(history) - 1, -1, -1):
+        entry = history[index]
+        if not isinstance(entry, dict) or entry.get("role") != "assistant":
+            continue
+
+        content = str(entry.get("content") or "")
+        block_match = recommendation_pattern.search(content)
+        if not block_match:
+            continue
+
+        try:
+            payload = json.loads(block_match.group(1))
+        except (json.JSONDecodeError, TypeError, ValueError):
+            return None
+
+        if not isinstance(payload, list):
+            return None
+
+        previous_user_prompt = ""
+        for previous in reversed(history[:index]):
+            if isinstance(previous, dict) and previous.get("role") == "user":
+                previous_user_prompt = str(previous.get("content") or "").strip()
+                break
+
+        if not previous_user_prompt:
+            return None
+
+        return {
+            "prompt": previous_user_prompt,
+            "recommendations": [
+                record for record in payload if isinstance(record, dict)
+            ],
+        }
+
+    return None
+
+
+def extract_previous_recommendation_products(
+    session_history,
+    catalog_products,
+):
+    """Resolve the latest prior recommendation IDs against current catalog data."""
+    context = extract_previous_recommendation_context(session_history)
+    if not context:
+        return []
+
+    catalog_by_id = {
+        str(item.get("id")): item
+        for item in catalog_products or []
+        if isinstance(item, dict) and item.get("id") is not None
+    }
+
+    resolved = []
+    seen_ids = set()
+
+    for record in context["recommendations"]:
+        if record.get("id") is None:
+            continue
+
+        product_id = str(record["id"])
+        if product_id in seen_ids:
+            continue
+
+        product = catalog_by_id.get(product_id)
+        if product is not None:
+            resolved.append(product)
+            seen_ids.add(product_id)
+
+    return resolved
+
 def get_product_comparison_segments(prompt: str) -> list[str]:
     """Return individual product sides from an explicit catalog comparison."""
     lower = " ".join((prompt or "").casefold().split())
@@ -652,6 +824,197 @@ def product_matches_catalog_query(item, prompt: str) -> bool:
     return any(
         product_matches_constraints(item, segment)
         for segment in comparison_segments
+    )
+
+
+def has_contextual_recommendation_image(item) -> bool:
+    """Only products with a usable catalog image may become recommendation cards."""
+    image_url = item.get("image_url")
+    if isinstance(image_url, str) and image_url.strip():
+        return True
+
+    images = item.get("images")
+    return bool(
+        isinstance(images, list)
+        and images
+        and isinstance(images[0], str)
+        and images[0].strip()
+    )
+
+
+def build_contextual_recommendation_candidates(
+    user_prompt: str,
+    catalog_snapshot,
+    limit: int = 12,
+):
+    """Relax only the requested door count while preserving product constraints."""
+    requested_doors = extract_door_count(user_prompt)
+    if requested_doors is None:
+        return []
+
+    relaxed_prompt = re.sub(
+        r"\b(?:\d+|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\s*(?:pintu|pt)\b",
+        " ",
+        user_prompt or "",
+        flags=re.IGNORECASE,
+    )
+    relaxed_prompt = " ".join(relaxed_prompt.split())
+    if not relaxed_prompt:
+        return []
+
+    # A specific subtype in the request remains mandatory after relaxing
+    # the door count. This prevents, for example, a kitchen cupboard from
+    # replacing a requested clothes wardrobe.
+    subtype_constraints = (
+        (
+            r"\b(?:pakaian|baju|wardrobe)\b",
+            (r"\bpakaian\b", r"\bbaju\b", r"\bwardrobe\b", r"\bgantungan\b"),
+        ),
+        (
+            r"\b(?:dapur|kitchen)\b",
+            (r"\bdapur\b", r"\bkitchen\b"),
+        ),
+        (
+            r"\b(?:pajang(?:an)?|display|etalase|toko)\b",
+            (r"\bpajang(?:an)?\b", r"\bdisplay\b", r"\betalase\b"),
+        ),
+        (
+            r"\bsepatu\b",
+            (r"\bsepatu\b",),
+        ),
+    )
+
+    lower_prompt = relaxed_prompt.casefold()
+    candidates = []
+    seen_ids = set()
+
+    for item in catalog_snapshot or []:
+        if not isinstance(item, dict):
+            continue
+
+        product_id = item.get("id")
+        if product_id is None:
+            continue
+
+        product_id = str(product_id)
+        if product_id in seen_ids:
+            continue
+
+        if catalog_int_value(item.get("stock")) <= 0:
+            continue
+        if not has_contextual_recommendation_image(item):
+            continue
+
+        # Preserve product family and explicit material constraints.
+        if not product_matches_catalog_query(item, relaxed_prompt):
+            continue
+
+        searchable = " ".join(
+            str(item.get(key) or "")
+            for key in ("name", "category", "subcategory", "description")
+        ).casefold()
+
+        subtype_matches = True
+        for request_pattern, candidate_patterns in subtype_constraints:
+            if re.search(request_pattern, lower_prompt):
+                if not any(
+                    re.search(candidate_pattern, searchable)
+                    for candidate_pattern in candidate_patterns
+                ):
+                    subtype_matches = False
+                    break
+
+        if not subtype_matches:
+            continue
+
+        actual_doors = extract_door_count(searchable)
+        door_distance = (
+            abs(actual_doors - requested_doors)
+            if actual_doors is not None
+            else 99
+        )
+
+        candidates.append((door_distance, item))
+        seen_ids.add(product_id)
+
+    candidates.sort(
+        key=lambda pair: (
+            pair[0],
+            -catalog_int_value(pair[1].get("stock")),
+            str(pair[1].get("name") or "").casefold(),
+        )
+    )
+    return [item for _distance, item in candidates[:max(1, limit)]]
+
+
+def build_contextual_recommendation_context(
+    user_prompt: str,
+    candidates,
+    requested_count: int,
+) -> str:
+    """Give Hermes only verified, eligible alternatives for contextual selection."""
+    candidate_rows = []
+    for item in candidates or []:
+        image_url = item.get("image_url") or (
+            item.get("images", [""])[0]
+            if isinstance(item.get("images"), list) and item.get("images")
+            else ""
+        )
+        candidate_rows.append({
+            "id": str(item.get("id")),
+            "name": item.get("name"),
+            "subcategory": item.get("subcategory") or item.get("category"),
+            "door_count": extract_door_count(str(item.get("name") or "")),
+            "description": item.get("description") or "",
+            "price": catalog_int_value(item.get("price")),
+            "discount": catalog_int_value(item.get("discount")),
+            "stock": catalog_int_value(item.get("stock")),
+            "unit": item.get("unit") or "Pcs",
+            "image_url": image_url,
+        })
+
+    requested_doors = extract_door_count(user_prompt)
+    return (
+        "[CONTEXTUAL PRODUCT ALTERNATIVES - VERIFIED CATALOG]\n"
+        f"Permintaan pelanggan menyebut {requested_doors} pintu, tetapi "
+        "tidak ditemukan kecocokan yang memenuhi stok positif dan foto untuk "
+        "spesifikasi tersebut.\n"
+        "Daftar di bawah berisi alternatif nyata dari snapshot katalog terbaru. "
+        "Daftar sudah disaring berdasarkan keluarga produk, subkategori atau "
+        "material yang diminta, stok positif, dan foto yang tersedia. "
+        "Urutannya mengutamakan jumlah pintu yang paling dekat.\n"
+        f"Pilih paling banyak {requested_count} produk HANYA dari daftar ini. "
+        "Jangan mengarang ID atau produk. Jangan menyebut alternatif sebagai "
+        "produk dengan jumlah pintu yang diminta apabila jumlah pintunya berbeda. "
+        "Sebutkan jumlah pintu sebenarnya dan jelaskan bahwa ini alternatif. "
+        "Kembalikan pilihan dalam blok json_product_recommendations berisi ID katalog.\n"
+        + json.dumps(candidate_rows, ensure_ascii=False)
+        + "\n[END CONTEXTUAL PRODUCT ALTERNATIVES]"
+    )
+
+
+def build_contextual_recommendation_intro(
+    user_prompt: str,
+    product_count: int,
+) -> str:
+    """Clearly disclose that recommendations differ from the requested door count."""
+    requested_doors = extract_door_count(user_prompt)
+    count_labels = {
+        1: "satu alternatif",
+        2: "dua alternatif",
+        3: "tiga alternatif",
+        4: "empat alternatif",
+        5: "lima alternatif",
+    }
+    count_label = count_labels.get(
+        product_count,
+        f"{product_count} alternatif",
+    )
+    return (
+        f"Produk dengan spesifikasi {requested_doors} pintu belum ditemukan "
+        "dengan stok positif dan foto yang dapat ditampilkan di katalog AGM. "
+        f"Berikut {count_label} terdekat dari katalog AGM. "
+        "Jumlah pintu dan/atau desain alternatif ini berbeda dari permintaan Anda."
     )
 
 
@@ -1433,6 +1796,7 @@ def generate_ai_response(
     conversation_id: str,
     session_history,
     active_design_state=None,
+    catalog_snapshot=None,
 ) -> str:
     """Route active design changes before catalog shortcuts."""
     products = [item for item, _score in matched_catalog_items]
@@ -1544,6 +1908,133 @@ def generate_ai_response(
             "Ada yang bisa saya bantu?"
         )
 
+    # Correct a previous recommendation count using its original category.
+    if is_recommendation_count_correction(user_prompt):
+        previous_context = extract_previous_recommendation_context(
+            session_history
+        )
+
+        if not previous_context:
+            return (
+                "Saya paham Anda meminta lebih banyak pilihan. "
+                "Jenis produk apa yang ingin Anda rekomendasikan, misalnya lemari, "
+                "meja, rak, atau etalase?"
+            )
+
+        previous_prompt = previous_context["prompt"]
+        catalog_source = (
+            catalog_snapshot if catalog_snapshot is not None else products
+        )
+
+        def has_recommendation_image(item):
+            image_url = item.get("image_url")
+            if isinstance(image_url, str) and image_url.strip():
+                return True
+            images = item.get("images")
+            return bool(
+                isinstance(images, list)
+                and images
+                and isinstance(images[0], str)
+                and images[0].strip()
+            )
+
+        matching_candidates = [
+            item for item in catalog_source or []
+            if isinstance(item, dict)
+            and catalog_int_value(item.get("stock")) > 0
+            and has_recommendation_image(item)
+            and product_matches_catalog_query(item, previous_prompt)
+        ]
+
+        candidate_by_id = {
+            str(item.get("id")): item
+            for item in matching_candidates
+            if item.get("id") is not None
+        }
+
+        ordered_candidates = []
+        seen_candidate_ids = set()
+
+        # Preserve previous recommendations first when still eligible.
+        for record in previous_context["recommendations"]:
+            if record.get("id") is None:
+                continue
+            product_id = str(record["id"])
+            candidate = candidate_by_id.get(product_id)
+            if candidate is not None and product_id not in seen_candidate_ids:
+                ordered_candidates.append(candidate)
+                seen_candidate_ids.add(product_id)
+
+        # Fill remaining slots from the same original product category.
+        for candidate in matching_candidates:
+            product_id = str(candidate.get("id"))
+            if product_id not in seen_candidate_ids:
+                ordered_candidates.append(candidate)
+                seen_candidate_ids.add(product_id)
+
+        if not ordered_candidates:
+            return (
+                "Saya belum menemukan cukup produk yang cocok dan dapat "
+                "ditampilkan dari kategori rekomendasi sebelumnya. "
+                "Silakan sebutkan kembali jenis produk yang Anda cari."
+            )
+
+        # Seed normalization with a real catalog ID, then fill only from
+        # eligible products in the same category and current catalog snapshot.
+        previous_ids = [
+            str(record["id"])
+            for record in previous_context["recommendations"]
+            if record.get("id") is not None
+            and str(record["id"]) in candidate_by_id
+        ]
+        seed_ids = previous_ids or [str(ordered_candidates[0]["id"])]
+
+        requested_count = extract_requested_recommendation_count(user_prompt)
+        available_count = min(requested_count, len(ordered_candidates))
+
+        # Describe the number that can actually be displayed, not the
+        # number requested when the catalog has fewer eligible products.
+        seed_text = (
+            build_recommendation_intro(previous_prompt, available_count)
+            + "\n\n```json_product_recommendations\n"
+            + json.dumps(
+                [{"id": product_id} for product_id in seed_ids],
+                ensure_ascii=False,
+            )
+            + "\n```"
+        )
+
+        return normalize_hermes_product_block(
+            seed_text,
+            ordered_candidates,
+            max_recommendations=requested_count,
+            user_prompt=previous_prompt,
+            preserve_intro=True,
+            backfill_recommendations=True,
+        )
+
+    # Follow-up factual questions about previously recommended products
+    # must use only those recommendation IDs, resolved against current catalog.
+    if is_previous_recommendation_fact_query(user_prompt):
+        previous_products = extract_previous_recommendation_products(
+            session_history,
+            catalog_snapshot if catalog_snapshot is not None else products,
+        )
+
+        if previous_products:
+            factual_response = catalog_fact_response(
+                user_prompt,
+                previous_products,
+            )
+            if factual_response:
+                return factual_response
+
+        return (
+            "Saya belum dapat mencocokkan produk yang dimaksud dengan "
+            "daftar rekomendasi sebelumnya. Silakan sebutkan nama produknya "
+            "agar saya dapat memeriksa informasi katalog yang tepat."
+        )
+
     recommendation_intent = is_catalog_recommendation_intent(user_prompt)
 
     # Broad recommendations need clarification before calling Hermes.
@@ -1571,6 +2062,79 @@ def generate_ai_response(
         if factual_response:
             return factual_response
 
+    requested_recommendation_count = None
+    recommendation_products = []
+    contextual_recommendation_fallback = False
+
+    if recommendation_intent:
+        requested_recommendation_count = (
+            extract_requested_recommendation_count(user_prompt)
+        )
+        recommendation_products = [
+            item for item in products
+            if catalog_int_value(item.get("stock")) > 0
+            and has_contextual_recommendation_image(item)
+        ]
+
+        # Supplement short semantic-search results from the full catalog.
+        # Keep retrieved candidates first to preserve their relevance order.
+        if (
+            catalog_snapshot is not None
+            and len(recommendation_products) < requested_recommendation_count
+        ):
+            seen_ids = {
+                str(item["id"])
+                for item in recommendation_products
+                if item.get("id") is not None
+            }
+
+            for candidate in catalog_snapshot or []:
+                if not isinstance(candidate, dict) or candidate.get("id") is None:
+                    continue
+
+                candidate_id = str(candidate["id"])
+                if candidate_id in seen_ids:
+                    continue
+                if catalog_int_value(candidate.get("stock")) <= 0:
+                    continue
+                if not has_contextual_recommendation_image(candidate):
+                    continue
+                if not product_matches_catalog_query(candidate, user_prompt):
+                    continue
+
+                recommendation_products.append(candidate)
+                seen_ids.add(candidate_id)
+
+                if len(recommendation_products) >= requested_recommendation_count:
+                    break
+
+        # Only relax a concrete door-count constraint. Product family,
+        # explicit subtype/material, stock, and image requirements remain.
+        if (
+            not recommendation_products
+            and extract_door_count(user_prompt) is not None
+        ):
+            catalog_source = (
+                catalog_snapshot if catalog_snapshot is not None else products
+            )
+            recommendation_products = build_contextual_recommendation_candidates(
+                user_prompt,
+                catalog_source,
+                limit=12,
+            )
+            contextual_recommendation_fallback = bool(recommendation_products)
+
+            if contextual_recommendation_fallback:
+                full_prompt = (
+                    full_prompt
+                    + "\n\n"
+                    + build_contextual_recommendation_context(
+                        user_prompt,
+                        recommendation_products,
+                        requested_recommendation_count,
+                    )
+                )
+
     laya_advisory_context = build_laya_advisory_context(user_prompt)
     if laya_advisory_context:
         full_prompt = f"{full_prompt}\n\n{laya_advisory_context}"
@@ -1592,16 +2156,79 @@ def generate_ai_response(
         )
 
     if recommendation_intent:
-        recommendation_products = [
-            item for item in products
-            if catalog_int_value(item.get("stock")) > 0
-        ]
-
         if recommendation_products:
+            if contextual_recommendation_fallback:
+                selection_match = re.search(
+                    r"(?im)^[ \t]*`{0,3}[ \t]*json_product_recommendations\b[^\r\n]*\r?\n"
+                    r"([\s\S]*?)(?:^[ \t]*`{3,}[ \t]*(?:\r?\n|$)|\Z)",
+                    ai_response_text or "",
+                )
+                if not selection_match:
+                    return (
+                        "Produk dengan spesifikasi "
+                        f"{extract_door_count(user_prompt)} pintu belum ditemukan "
+                        "dengan stok positif dan foto yang dapat ditampilkan. "
+                        "Saya belum berhasil memvalidasi pilihan alternatif dari "
+                        "katalog. Silakan hubungi CS AGM untuk pemeriksaan lebih lanjut."
+                    )
+
+                seed_text = (
+                    build_contextual_recommendation_intro(
+                        user_prompt,
+                        len(recommendation_products),
+                    )
+                    + "\n\n```json_product_recommendations\n"
+                    + selection_match.group(1).strip()
+                    + "\n```"
+                )
+                normalized = normalize_hermes_product_block(
+                    seed_text,
+                    recommendation_products,
+                    max_recommendations=requested_recommendation_count,
+                    user_prompt=user_prompt,
+                    preserve_intro=True,
+                    backfill_recommendations=False,
+                )
+
+                normalized_block = re.search(
+                    r"```json_product_recommendations\s*(.*?)\s*```",
+                    normalized or "",
+                    re.DOTALL,
+                )
+                if not normalized_block:
+                    return (
+                        "Produk dengan spesifikasi "
+                        f"{extract_door_count(user_prompt)} pintu belum ditemukan "
+                        "dengan stok positif dan foto yang dapat ditampilkan. "
+                        "Saya belum berhasil memvalidasi pilihan alternatif dari "
+                        "katalog. Silakan hubungi CS AGM untuk pemeriksaan lebih lanjut."
+                    )
+
+                try:
+                    validated_records = json.loads(normalized_block.group(1))
+                except (json.JSONDecodeError, TypeError):
+                    validated_records = []
+
+                if not isinstance(validated_records, list) or not validated_records:
+                    return (
+                        "Saya belum berhasil memvalidasi alternatif produk dari "
+                        "katalog AGM. Silakan hubungi CS AGM untuk pemeriksaan lebih lanjut."
+                    )
+
+                return (
+                    build_contextual_recommendation_intro(
+                        user_prompt,
+                        len(validated_records),
+                    )
+                    + "\n\n```json_product_recommendations\n"
+                    + json.dumps(validated_records, ensure_ascii=False)
+                    + "\n```"
+                )
+
             ai_response_text = normalize_hermes_product_block(
                 ai_response_text,
                 recommendation_products,
-                max_recommendations=3,
+                max_recommendations=requested_recommendation_count,
                 user_prompt=user_prompt,
             )
         else:
@@ -1628,6 +2255,8 @@ def build_recommendation_intro(user_prompt: str, product_count: int) -> str:
         1: "satu pilihan",
         2: "dua pilihan",
         3: "tiga pilihan",
+        4: "empat pilihan",
+        5: "lima pilihan",
     }
     count_label = number_words.get(
         product_count,
@@ -1901,7 +2530,9 @@ def sanitize_hermes_recommendation_block(text, products, user_prompt):
     return normalize_hermes_product_block(
         text,
         products,
-        max_recommendations=3,
+        max_recommendations=extract_requested_recommendation_count(
+            user_prompt
+        ),
         user_prompt=user_prompt,
         preserve_intro=True,
         backfill_recommendations=False,
@@ -2787,6 +3418,7 @@ def process_ai_job(job):
             conversation_id=conversation_id,
             session_history=session_history,
             active_design_state=incoming_design_state,
+            catalog_snapshot=catalog_items,
         )
 
         # Check if job was cancelled during LLM inference
