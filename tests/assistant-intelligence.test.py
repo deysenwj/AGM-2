@@ -1094,6 +1094,66 @@ class AssistantIntelligenceTests(unittest.TestCase):
         )
 
 
+    def test_unlisted_two_word_catalog_product_name_is_rejected(self):
+        allowed = [{"id": "allowed-1", "name": "Lemari Pajang 4 Pintu"}]
+        catalog = allowed + [{"id": "outside-1", "name": "Lemari Sudut"}]
+
+        self.assertTrue(
+            ai_worker.contains_unlisted_catalog_product_mention(
+                "Alternatif lainnya adalah Lemari Sudut.",
+                allowed,
+                catalog,
+            )
+        )
+
+    def test_unlisted_distinctive_single_word_product_name_is_rejected(self):
+        allowed = [{"id": "allowed-1", "name": "Lemari Pajang 4 Pintu"}]
+        catalog = allowed + [{"id": "outside-1", "name": "Asterion"}]
+
+        self.assertTrue(
+            ai_worker.contains_unlisted_catalog_product_mention(
+                "Produk Asterion juga dapat dipilih.",
+                allowed,
+                catalog,
+            )
+        )
+
+    def test_generic_single_word_is_not_treated_as_product_mention(self):
+        allowed = [{"id": "allowed-1", "name": "Lemari Pajang 4 Pintu"}]
+        catalog = allowed + [{"id": "outside-1", "name": "Lemari"}]
+
+        self.assertFalse(
+            ai_worker.contains_unlisted_catalog_product_mention(
+                "Lemari tersebut cocok untuk kebutuhan pajangan.",
+                allowed,
+                catalog,
+            )
+        )
+
+    def test_short_unlisted_name_inside_allowed_full_name_is_not_flagged(self):
+        allowed = [{"id": "allowed-1", "name": "Lemari Sudut 3 Pintu"}]
+        catalog = allowed + [{"id": "outside-1", "name": "Lemari Sudut"}]
+
+        self.assertFalse(
+            ai_worker.contains_unlisted_catalog_product_mention(
+                "Lemari Sudut 3 Pintu termasuk rekomendasi sebelumnya.",
+                allowed,
+                catalog,
+            )
+        )
+
+    def test_short_unlisted_name_separately_mentioned_is_rejected(self):
+        allowed = [{"id": "allowed-1", "name": "Lemari Sudut 3 Pintu"}]
+        catalog = allowed + [{"id": "outside-1", "name": "Lemari Sudut"}]
+
+        self.assertTrue(
+            ai_worker.contains_unlisted_catalog_product_mention(
+                "Lemari Sudut 3 Pintu tersedia. Alternatifnya Lemari Sudut.",
+                allowed,
+                catalog,
+            )
+        )
+
     def test_five_requested_recommendations_produce_five_cards(self):
         prompt = "Rekomendasi 5 lemari"
         products = [

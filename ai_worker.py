@@ -804,20 +804,50 @@ def contains_unlisted_catalog_product_mention(
     allowed_products,
     catalog_products,
 ) -> bool:
-    """Detect catalog product names outside the latest recommendation cards."""
+    """Detect unlisted catalog names without flagging generic words or allowed-name fragments."""
     allowed_ids = {
         str(item.get("id"))
         for item in allowed_products or []
         if isinstance(item, dict) and item.get("id") is not None
     }
+
+    def normalize_name(value):
+        return " ".join(
+            re.findall(r"[a-z0-9]+", str(value or "").casefold())
+        )
+
     allowed_names = {
-        " ".join(re.findall(r"[a-z0-9]+", str(item.get("name") or "").casefold()))
+        normalize_name(item.get("name"))
         for item in allowed_products or []
         if isinstance(item, dict) and item.get("name")
     }
-    response_text = " ".join(
-        re.findall(r"[a-z0-9]+", str(response or "").casefold())
-    )
+    allowed_names.discard("")
+
+    response_text = normalize_name(response)
+    if not response_text:
+        return False
+
+    def phrase_pattern(name):
+        return re.compile(
+            rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])"
+        )
+
+    # Track allowed product-name spans so a shorter catalog name that is
+    # merely part of an allowed full name does not create a false positive.
+    allowed_spans = []
+    for allowed_name in allowed_names:
+        allowed_spans.extend(
+            (match.start(), match.end())
+            for match in phrase_pattern(allowed_name).finditer(response_text)
+        )
+
+    generic_single_word_names = {
+        "lemari", "meja", "kursi", "rak", "etalase", "kaca",
+        "aluminium", "alumunium", "acp", "kusen", "partisi",
+        "pintu", "rolling", "door", "dapur", "kitchen", "set",
+        "sofa", "bed", "tv", "buffet", "bufet", "mebel",
+        "furniture", "produk",
+    }
 
     for item in catalog_products or []:
         if not isinstance(item, dict) or item.get("id") is None:
@@ -825,18 +855,28 @@ def contains_unlisted_catalog_product_mention(
         if str(item["id"]) in allowed_ids:
             continue
 
-        name = " ".join(
-            re.findall(r"[a-z0-9]+", str(item.get("name") or "").casefold())
-        )
-        if len(name) < 16 or len(name.split()) < 3:
+        name = normalize_name(item.get("name"))
+        if not name or name in allowed_names:
             continue
-        if any(
-            name == allowed or name in allowed or allowed in name
-            for allowed in allowed_names if allowed
+
+        tokens = name.split()
+
+        # Single generic words are too ambiguous in ordinary conversation.
+        # Distinctive single-word catalog names remain detectable.
+        if len(tokens) == 1 and (
+            len(tokens[0]) < 6
+            or tokens[0] in generic_single_word_names
         ):
             continue
-        if name and name in response_text:
-            return True
+
+        for match in phrase_pattern(name).finditer(response_text):
+            is_only_inside_allowed_name = any(
+                allowed_start <= match.start()
+                and match.end() <= allowed_end
+                for allowed_start, allowed_end in allowed_spans
+            )
+            if not is_only_inside_allowed_name:
+                return True
 
     return False
 
