@@ -853,7 +853,7 @@ def is_previous_recommendation_comparison_query(prompt: str) -> bool:
         r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
         r"(?:produk|pilihan|rekomendasi)\s+yang\s+"
         r"(?:(?:baru\s+(?:saja\s+)?)|barusan\s+)?"
-        r"(?:anda\s+)?"
+        r"(?:(?:anda|kamu)\s+)?"
         r"(?:rekomendasikan|sarankan|pilih(?:kan)?|tampilkan|"
         r"berikan|direkomendasikan|disarankan)"
         r"(?:\s+(?:tadi|sebelumnya|barusan))?\b",
@@ -862,7 +862,7 @@ def is_previous_recommendation_comparison_query(prompt: str) -> bool:
         r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
         r"(?:produk|pilihan|rekomendasi)\s+yang\s+"
         r"(?:tadi|sebelumnya|barusan)\s+"
-        r"(?:anda\s+)?"
+        r"(?:(?:anda|kamu)\s+)?"
         r"(?:rekomendasikan|sarankan|pilih(?:kan)?|tampilkan|"
         r"berikan|direkomendasikan|disarankan)\b",
     )

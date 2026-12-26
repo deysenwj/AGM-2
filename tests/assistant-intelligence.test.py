@@ -1291,6 +1291,10 @@ class AssistantIntelligenceTests(unittest.TestCase):
             "Bandingkan produk yang tadi Anda rekomendasikan.",
             "Bandingkan pilihan yang barusan Anda sarankan.",
             "Bandingkan produk yang baru saja direkomendasikan sebelumnya.",
+            "Bandingkan semua produk yang baru kamu rekomendasikan.",
+            "Bandingkan semua produk yang baru saja kamu rekomendasikan.",
+            "Bandingkan produk yang tadi kamu rekomendasikan.",
+            "Bandingkan produk yang kamu rekomendasikan tadi.",
         ]
 
         for prompt in natural_followups:
