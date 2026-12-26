@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
 const NotaView = React.lazy(() => import('./NotaView'));
 import AIChatWidget from './components/AIChatWidget';
+import { formatFurnitureMaterial } from './utils/furnitureMaterial';
 import { 
   Search, X, Menu, LayoutGrid, Package, 
   BarChart3, FileText, AlertTriangle, User, LogOut, Trash2, History, Archive, ClipboardList, MoreHorizontal,
@@ -4264,8 +4265,8 @@ export default function App() {
                         <strong className="text-slate-900 font-bold">{snapshot.capacity ? `${snapshot.capacity} orang` : '—'}</strong>
                       </div>
                       <div>
-                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Material Utama</span>
-                        <strong className="text-slate-900 capitalize font-bold">{snapshot.material || '—'}</strong>
+                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Material</span>
+                        <strong className="text-slate-900 capitalize font-bold">{formatFurnitureMaterial(snapshot.material) || '—'}</strong>
                       </div>
                       <div>
                         <span className="text-slate-400 block text-[10px] uppercase font-bold">Warna</span>

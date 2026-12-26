@@ -29,6 +29,17 @@ export interface FurnitureVisualizationState {
 
 export type CanonicalCategory = 'dining_table' | 'wardrobe' | 'sofa' | 'tv_cabinet' | 'kitchen_set' | 'chair' | 'table' | 'other';
 
+export interface FurnitureMaterialComponents {
+  primary?: string;
+  frame?: string;
+  panel?: string;
+  glass?: string;
+  top?: string;
+  [component: string]: string | undefined;
+}
+
+export type FurnitureMaterial = string | FurnitureMaterialComponents;
+
 export interface FurnitureDesignState {
   version: number;
   
@@ -38,7 +49,7 @@ export interface FurnitureDesignState {
   dimensions?: FurnitureDimensions;
   capacity?: number;     // Canonical integer e.g. 6
 
-  material?: string;     // e.g. "kaca tempered", "ACP", "aluminium", "kaca + rangka aluminium"
+  material?: FurnitureMaterial; // Legacy string or component-specific material specifications.
   color?: string;        // e.g. "clear glass", "bronze glass", "grey glass", "aluminium silver", "ACP hitam"
   finish?: string;       // e.g. "matte", "glossy", "satin"
 

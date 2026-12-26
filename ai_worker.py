@@ -299,6 +299,9 @@ KONTRAK OUTPUT STATE DESAIN CUSTOM:
 - Gunakan dimensions.length, dimensions.width, dimensions.depth, dimensions.height, dan dimensions.unit untuk dimensi kanonis.
 - Jangan menukar arti panjang, lebar, kedalaman, dan tinggi.
 - Pertahankan informasi state sebelumnya yang masih relevan, termasuk shape, requirements, material, color, finish, dan visualization.
+- Untuk material per komponen, gunakan object material dengan key primary, frame, panel, glass, dan/atau top sesuai informasi yang diketahui.
+- Jika state sebelumnya hanya memiliki material berupa string dan pelanggan mengubah komponen tertentu, pertahankan string lama pada material.primary lalu isi hanya komponen yang secara eksplisit diubah.
+- Jangan menebak bahwa material lama adalah rangka, panel, kaca, atau permukaan; jangan mengubah komponen yang diminta untuk dipertahankan.
 - Jangan mengarang ukuran atau spesifikasi.
 - Jika hanya mengajukan pertanyaan klarifikasi tanpa perubahan state, jangan membuat blok state.
 - Jangan membuat blok state untuk pertanyaan katalog atau layanan biasa.
@@ -1070,39 +1073,59 @@ def merge_design_state_with_user_intent(previous, candidate, user_prompt):
     material_patterns = (
         r"\bmaterial\b", r"\bbahan\b", r"\brangka\b", r"\bframe\b",
         r"\bpanel\b", r"\bacp\b", r"\bkaca\b", r"\bglass\b",
+        r"\bpermukaan\b", r"\btop\b",
     )
 
     if _design_field_action(user_prompt, material_patterns) and new_material is not None:
-        if isinstance(old_material, dict) and isinstance(new_material, dict):
-            material = dict(old_material)
-            component_patterns = {
-                "frame": (r"\brangka\b", r"\bframe\b"),
-                "panel": (r"\bpanel\b", r"\bacp\b"),
-                "glass": (r"\bkaca\b", r"\bglass\b"),
-                "top": (r"\bpermukaan\b", r"\btop\b"),
-            }
-            component_targeted = _design_field_action(
-                user_prompt,
-                (
-                    r"\brangka\b", r"\bframe\b",
-                    r"\bpanel\b", r"\bpermukaan\b", r"\btop\b",
-                ),
+        component_patterns = {
+            "frame": (r"\brangka\b", r"\bframe\b"),
+            "panel": (r"\bpanel\b", r"\bacp\b"),
+            "glass": (r"\bkaca\b", r"\bglass\b"),
+            "top": (r"\bpermukaan\b", r"\btop\b"),
+        }
+        component_targeted = _design_field_action(
+            user_prompt,
+            (
+                r"\brangka\b", r"\bframe\b",
+                r"\bpanel\b", r"\bacp\b",
+                r"\bkaca\b", r"\bglass\b",
+                r"\bpermukaan\b", r"\btop\b",
+            ),
+        )
+        generic_action = (
+            _design_field_action(
+                user_prompt, (r"\bmaterial\b", r"\bbahan\b")
             )
-            generic_action = (
-                _design_field_action(
-                    user_prompt, (r"\bmaterial\b", r"\bbahan\b")
-                )
-                if not component_targeted else None
-            )
+            if not component_targeted else None
+        )
+
+        if isinstance(new_material, dict):
+            if isinstance(old_material, dict):
+                material = dict(old_material)
+            elif isinstance(old_material, str) and old_material.strip():
+                # Preserve legacy material without assuming its component.
+                material = {"primary": old_material.strip()}
+            else:
+                material = {}
+
             for key, value in new_material.items():
+                if value in (None, ""):
+                    continue
+
+                normalized_key = str(key).casefold()
                 patterns = component_patterns.get(
-                    str(key).casefold(),
-                    (rf"\b{re.escape(str(key).casefold())}\b",),
+                    normalized_key,
+                    (rf"\b{re.escape(normalized_key)}\b",),
                 )
+
                 if generic_action or _design_field_action(user_prompt, patterns):
                     material[key] = value
-            merged["material"] = material
-        elif _design_field_action(user_prompt, (r"\bmaterial\b", r"\bbahan\b")):
+
+            if material:
+                merged["material"] = material
+
+        elif generic_action:
+            # Generic material replacement remains backward-compatible.
             merged["material"] = new_material
 
     # A color change on an ACP panel may also update the panel material label.
@@ -1113,11 +1136,11 @@ def merge_design_state_with_user_intent(previous, candidate, user_prompt):
     )
     if (
         panel_color_action
-        and isinstance(old_material, dict)
+        and isinstance(merged.get("material"), dict)
         and isinstance(new_material, dict)
         and new_material.get("panel") is not None
     ):
-        material = dict(merged.get("material") or old_material)
+        material = dict(merged["material"])
         material["panel"] = new_material["panel"]
         merged["material"] = material
 
@@ -1278,6 +1301,7 @@ def build_design_state_summary(state):
     material = state.get("material")
     if isinstance(material, dict):
         material_labels = {
+            "primary": "Material Utama",
             "frame": "Rangka",
             "panel": "Panel",
             "glass": "Kaca",

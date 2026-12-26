@@ -134,6 +134,23 @@ const parseDesignStateFromAiText = (rawText: string, previousDesignState?: Furni
       parsedObj.dimensions && typeof parsedObj.dimensions === 'object' && !Array.isArray(parsedObj.dimensions)
         ? parsedObj.dimensions
         : {};
+    const parsedMaterialEntries =
+      parsedObj.material &&
+      typeof parsedObj.material === 'object' &&
+      !Array.isArray(parsedObj.material)
+        ? Object.entries(parsedObj.material).filter(
+            ([key, value]) =>
+              !!key.trim() && typeof value === 'string' && !!value.trim()
+          ).map(([key, value]) => [key.trim(), (value as string).trim()])
+        : [];
+
+    const parsedMaterial =
+      typeof parsedObj.material === 'string'
+        ? parsedObj.material.trim() || undefined
+        : parsedMaterialEntries.length > 0
+          ? Object.fromEntries(parsedMaterialEntries)
+          : undefined;
+
     const normalizeDimension = (value: unknown): number | undefined => {
       if (value === null || value === undefined || value === '') return undefined;
       const number = Number(value);
@@ -183,7 +200,7 @@ const cleanText = sanitizeAiText(
               : previousDesignState?.dimensions?.unit || 'cm'
         },
 
-        material: parsedObj.material ?? previousDesignState?.material,
+        material: parsedMaterial ?? previousDesignState?.material,
         color: parsedObj.color ?? previousDesignState?.color,
         finish: parsedObj.finish ?? previousDesignState?.finish,
         capacity: parsedObj.capacity ?? previousDesignState?.capacity,

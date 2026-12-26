@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { FurnitureDesignState, FurnitureDimensions } from '../types/furniture';
+import { formatFurnitureMaterial, getFurnitureMaterialEntries } from '../utils/furnitureMaterial';
 
 interface DesignSummaryCardProps {
   design: FurnitureDesignState;
@@ -78,6 +79,7 @@ export const DesignSummaryCard: React.FC<DesignSummaryCardProps> = ({
   const displayCategory = CATEGORY_DISPLAY_MAP[design.category] || design.subcategory || design.category.replace('_', ' ');
 
   const dims: FurnitureDimensions | undefined = design.dimensions;
+  const materialEntries = getFurnitureMaterialEntries(design.material);
   const hasAnyDim = [dims?.length, dims?.width, dims?.depth, dims?.height]
     .some(value => value !== undefined && value !== null);
   const isLShape = /\bl(?:[- ]?shape)?\b/i.test(design.shape || '');
@@ -188,12 +190,12 @@ export const DesignSummaryCard: React.FC<DesignSummaryCardProps> = ({
             <span className="font-medium text-white">Belum ditentukan</span>
           </div>
         )}
-        {design.material && (
-          <div className="flex justify-between gap-3 border-b border-slate-900 pb-1">
-            <span className="text-slate-400">Material Utama</span>
-            <span className="font-medium text-white text-right">{design.material}</span>
+        {materialEntries.map(entry => (
+          <div key={entry.key} className="flex justify-between gap-3 border-b border-slate-900 pb-1">
+            <span className="text-slate-400">{entry.label}</span>
+            <span className="font-medium text-white text-right">{entry.value}</span>
           </div>
-        )}
+        ))}
         {design.color && (
           <div className="flex justify-between gap-3 border-b border-slate-900 pb-1">
             <span className="text-slate-400">Warna</span>
@@ -510,7 +512,7 @@ export const DesignSummaryCard: React.FC<DesignSummaryCardProps> = ({
               </div>
               <div className="flex justify-between border-b border-slate-900 pb-1">
                 <span className="text-slate-400">Material</span>
-                <span className="capitalize text-white">{design.material || 'Belum ditentukan'}</span>
+                <span className="capitalize text-white">{formatFurnitureMaterial(design.material) || 'Belum ditentukan'}</span>
               </div>
               <div className="flex justify-between border-b border-slate-900 pb-1">
                 <span className="text-slate-400">Visualisasi</span>
