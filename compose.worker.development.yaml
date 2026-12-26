@@ -9,6 +9,8 @@ services:
       - .env.worker.development
     environment:
       WORKER_TARGET: "local"
+      LAYA_CLASSIFIER_URL: "http://agm-laya-classifier-local:8765"
+      LAYA_TIMEOUT_SECONDS: "3.0"
     networks:
       - default
       - agm-net

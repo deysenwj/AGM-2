@@ -226,7 +226,14 @@ function parseAndNormalizeDesignState(aiResponseText: string, incomingDesignStat
       const jsonStr = parts[1].split('```')[0].trim();
       const parsed = JSON.parse(jsonStr);
 
-      if (parsed && typeof parsed === 'object' && parsed.category) {
+      const parsedCategory =
+        parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          ? (parsed.category || parsed.type)
+          : null;
+
+      if (parsedCategory) {
+        parsed.category = parsedCategory;
+        delete parsed.type;
         let rawCat = String(parsed.category || '').toLowerCase();
         if (rawCat.includes('meja makan') || rawCat.includes('dining')) parsed.category = 'dining_table';
         else if (rawCat.includes('lemari') || rawCat.includes('wardrobe')) parsed.category = 'wardrobe';

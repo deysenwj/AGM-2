@@ -3,6 +3,7 @@ import io
 from datetime import datetime, timezone, timedelta
 import json
 import time
+import signal
 import re
 import urllib.request
 import urllib.error
@@ -30,6 +31,190 @@ if not SUPABASE_URL or not SUPABASE_WORKER_KEY:
     exit(1)
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_WORKER_KEY)
+
+# Optional Laya classifier. Hermes remains the primary response LLM.
+LAYA_CLASSIFIER_URL = os.environ.get("LAYA_CLASSIFIER_URL", "").strip().rstrip("/")
+
+try:
+    LAYA_TIMEOUT_SECONDS = float(os.environ.get("LAYA_TIMEOUT_SECONDS", "3.0"))
+except (TypeError, ValueError):
+    LAYA_TIMEOUT_SECONDS = 3.0
+
+if not 0.5 <= LAYA_TIMEOUT_SECONDS <= 5.0:
+    LAYA_TIMEOUT_SECONDS = 3.0
+
+
+def _laya_score(value):
+    """Accept only finite-looking confidence values in the [0, 1] range."""
+    if isinstance(value, bool):
+        return None
+    try:
+        score = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if score < 0.0 or score > 1.0:
+        return None
+    return score
+
+
+def request_laya_classification(user_prompt: str):
+    """Call the local Laya sidecar. Failure must never block Hermes."""
+    if not LAYA_CLASSIFIER_URL or not isinstance(user_prompt, str) or not user_prompt.strip():
+        return None
+
+    payload = json.dumps(
+        {"message": user_prompt.strip()},
+        ensure_ascii=False,
+    ).encode("utf-8")
+
+    request = urllib.request.Request(
+        f"{LAYA_CLASSIFIER_URL}/classify",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(
+            request,
+            timeout=LAYA_TIMEOUT_SECONDS,
+        ) as response:
+            if response.status != 200:
+                print(
+                    f"[AGM Laya] unavailable http_status={response.status}",
+                    flush=True,
+                )
+                return None
+            raw_body = response.read(65537)
+
+        if len(raw_body) > 65536:
+            print("[AGM Laya] unavailable response_too_large", flush=True)
+            return None
+
+        result = json.loads(raw_body.decode("utf-8"))
+
+    except urllib.error.HTTPError as exc:
+        print(
+            f"[AGM Laya] unavailable http_status={exc.code}",
+            flush=True,
+        )
+        return None
+    except Exception as exc:
+        print(
+            f"[AGM Laya] unavailable error_type={type(exc).__name__}",
+            flush=True,
+        )
+        return None
+
+    if (
+        not isinstance(result, dict)
+        or result.get("status") != "ok"
+        or not isinstance(result.get("fields"), dict)
+    ):
+        print("[AGM Laya] unavailable invalid_response", flush=True)
+        return None
+
+    return result
+
+
+def build_laya_advisory_context(user_prompt: str) -> str:
+    """Convert only sufficiently confident Laya signals into Hermes context.
+
+    The thresholds are conservative integration guards, not claims of
+    statistically calibrated confidence. Laya never supplies catalog facts.
+    """
+    result = request_laya_classification(user_prompt)
+    if not result:
+        return ""
+
+    fields = result.get("fields", {})
+    intent_field = fields.get("business_intent", {})
+    lines = []
+    applied = []
+
+    intent_thresholds = {
+        "product_search": 0.65,
+        "product_detail": 0.85,
+        "price_stock": 0.85,
+        "recommendation": 0.85,
+        "custom_order": 0.85,
+        "store_info": 0.85,
+        "delivery": 0.85,
+    }
+
+    if isinstance(intent_field, dict) and intent_field.get("valid") is True:
+        intent = intent_field.get("prediction")
+        confidence = _laya_score(intent_field.get("confidence"))
+        threshold = intent_thresholds.get(intent)
+
+        if (
+            threshold is not None
+            and confidence is not None
+            and confidence >= threshold
+        ):
+            lines.append(
+                f"- Dugaan intent bisnis: {intent} "
+                f"(confidence model: {confidence:.3f})."
+            )
+            applied.append(f"intent:{intent}")
+
+    human_field = fields.get("requests_human", {})
+    if isinstance(human_field, dict) and human_field.get("valid") is True:
+        probability = _laya_score(human_field.get("probability_true"))
+        confidence = _laya_score(human_field.get("confidence"))
+
+        if (
+            human_field.get("prediction") is True
+            and probability is not None
+            and probability >= 0.80
+            and confidence is not None
+            and confidence >= 0.80
+        ):
+            lines.append(
+                "- Sinyal kuat: pelanggan kemungkinan meminta "
+                "berbicara dengan admin atau CS manusia."
+            )
+            applied.append("requests_human")
+
+    model = str(result.get("model", "unknown"))
+    raw_latency = result.get("latency_ms")
+    try:
+        latency = float(raw_latency)
+        if isinstance(raw_latency, bool) or not 0 <= latency < 120000:
+            latency = None
+        else:
+            latency = round(latency, 2)
+    except (TypeError, ValueError, OverflowError):
+        latency = None
+
+    if not lines:
+        print(
+            f"[AGM Laya] advisory=none model={model} "
+            f"latency_ms={latency}",
+            flush=True,
+        )
+        return ""
+
+    print(
+        f"[AGM Laya] advisory={','.join(applied)} "
+        f"model={model} latency_ms={latency}",
+        flush=True,
+    )
+
+    return (
+        "[KLASIFIKASI LAYA - SINYAL ADVISORY]\n"
+        + "\n".join(lines)
+        + "\nGunakan sinyal ini hanya untuk memahami maksud pelanggan. "
+        "Sinyal ini bukan fakta katalog atau keputusan bisnis. "
+        "Jangan mengubah data harga, stok, spesifikasi, alamat, atau "
+        "kebijakan AGM berdasarkan prediksi Laya. Jangan mengklaim "
+        "pelanggan sudah terhubung dengan admin/CS jika handoff belum terjadi.\n"
+        "[/KLASIFIKASI LAYA]\n"
+    )
+
+
+
+_SHUTDOWN_REQUESTED = False
 
 # System Prompt Injection for AGM Furniture Consultant Persona
 SYSTEM_CONSULTANT_INSTRUCTION = """Anda adalah AGM Assistant, asisten konsultasi awal pada sistem katalog retail CV Adi Guna Mandiri (AGM 2) Ketapang.
@@ -463,6 +648,83 @@ def is_material_comparison_query(prompt: str) -> bool:
     return comparison_requested and material_count >= 2
 
 
+
+MATERIAL_FOLLOWUP_PATTERNS = {
+    "ACP": r"\bacp\b",
+    "Kaca": r"\b(?:kaca|riben)\b",
+    "Aluminium": r"\balum(?:i|u)nium\b",
+    "Keramik": r"\b(?:keramik|porselen|proslen)\b",
+    "Kayu": r"\b(?:kayu|triplek|mdf)\b",
+    "PVC": r"\bpvc\b",
+}
+
+
+def extract_catalog_material_labels(text: str):
+    """Extract canonical material labels from grounded user/catalog text."""
+    normalized = " ".join(str(text or "").casefold().split())
+    return [
+        label
+        for label, pattern in MATERIAL_FOLLOWUP_PATTERNS.items()
+        if re.search(pattern, normalized, re.IGNORECASE)
+    ]
+
+
+def build_material_combination_candidate_pool(catalog_items):
+    """Keep all fetched catalog rows for history-resolved material filtering."""
+    return [(item, 0) for item in (catalog_items or [])]
+
+
+def is_material_combination_examples_query(prompt: str) -> bool:
+    """Detect requests for product examples using a material combination."""
+    lower = " ".join((prompt or "").casefold().split())
+    has_combination = bool(
+        re.search(r"\b(?:kombinasi|gabungan)\b", lower)
+    )
+    has_example_request = bool(
+        re.search(r"\b(?:contoh|produk)\b", lower)
+    )
+    has_material_reference = bool(
+        re.search(r"\b(?:bahan|material|tersebut|itu|tadi)\b", lower)
+    ) or len(extract_catalog_material_labels(lower)) >= 2
+
+    return (
+        has_combination
+        and has_example_request
+        and has_material_reference
+    )
+
+
+def resolve_material_combination_labels(prompt: str, session_history):
+    """Resolve explicit materials first, then the latest relevant user turns."""
+    requested = extract_catalog_material_labels(prompt)
+    if len(requested) >= 2:
+        return requested
+
+    user_turns_checked = 0
+    for entry in reversed(session_history or []):
+        if not isinstance(entry, dict) or entry.get("role") != "user":
+            continue
+
+        user_turns_checked += 1
+        content = str(entry.get("content") or "")
+        historical = extract_catalog_material_labels(content)
+
+        has_material_context = bool(
+            re.search(
+                r"\b(?:bahan|material|perbedaan|beda|kombinasi)\b",
+                content.casefold(),
+            )
+        )
+
+        if len(historical) >= 2 and has_material_context:
+            return historical
+
+        if user_turns_checked >= 3:
+            break
+
+    return []
+
+
 def is_gratitude_closing(prompt: str) -> bool:
     """Detect a thank-you/leave-taking message without another question."""
     normalized = re.sub(
@@ -512,7 +774,9 @@ def is_catalog_listing_intent(prompt: str) -> bool:
 
     listing_patterns = (
         r"\bapa\s+saja\b",
-        r"\b(?:daftar|list|semua|seluruh)\b",
+        r"\b(?:daftar|list)\b",
+        r"\b(?:semua|seluruh)\s+"
+        r"(?:produk|barang|item|isi\s+katalog|jenis|model)\b",
         r"\b(?:tampilkan|sebutkan|perlihatkan)\b",
         r"\bjenis\b",
         r"\bmacam\b",
@@ -574,23 +838,177 @@ def is_greeting_intent(prompt: str) -> bool:
 
 
 
+
+def is_design_state_followup(prompt: str, active_design_state) -> bool:
+    """Detect modifications to an existing design before catalog shortcuts."""
+    if not isinstance(active_design_state, dict):
+        return False
+
+    if not (active_design_state.get("category") or active_design_state.get("type")):
+        return False
+
+    lower = " ".join((prompt or "").casefold().split())
+    if not lower:
+        return False
+
+    # Explicit catalog browsing/recommendations retain their normal route.
+    if is_catalog_recommendation_intent(lower) or is_catalog_listing_intent(lower):
+        return False
+
+    change_action = re.search(
+        r"\b(?:ubah|mengubah|ganti|gantikan|gantiin|ubahin|"
+        r"tambahkan|menambahkan|tambah|tambahin|kurangi|mengurangi|"
+        r"hapus|hilangkan|pertahankan|revisi|perbarui|perbaharui|"
+        r"sesuaikan|modifikasi|pindahkan|ubah\s+menjadi)\b",
+        lower,
+    )
+
+    design_field = re.search(
+        r"\b(?:warna|material|bahan|rangka|panel|acp|aluminium|alumunium|"
+        r"kaca|bentuk|shape|dimensi|ukuran|panjang|lebar|kedalaman|"
+        r"tinggi|depth|length|width|height|kompor|sink|wastafel|"
+        r"pintu|laci|sekat|rak|finishing|finish|motif|desain|kitchen|dapur)\b",
+        lower,
+    )
+
+    return bool(change_action and design_field)
+
+
+
+
+def is_design_state_modification_without_state(prompt: str) -> bool:
+    """Detect design revisions that reference a previous design but lack its state."""
+    lower = " ".join((prompt or "").casefold().split())
+    if not lower:
+        return False
+
+    has_action = re.search(
+        r"\b(?:ubah|mengubah|ganti|gantikan|revisi|perbarui|pertahankan|"
+        r"lanjutkan|sesuaikan|tambahkan|hapus|kurangi)\b",
+        lower,
+    )
+    has_design_field = re.search(
+        r"\b(?:warna|bentuk|dimensi|ukuran|panjang|lebar|tinggi|kedalaman|"
+        r"material|bahan|rangka|panel|acp|kaca|kompor|sink|kitchen\s+set|furniture)\b",
+        lower,
+    )
+    references_previous = re.search(
+        r"\b(?:sebelumnya|tadi|desain\s+tersebut|draf\s+tersebut|"
+        r"yang\s+saya\s+buat\s+sebelumnya|yang\s+sama|lanjutkan)\b",
+        lower,
+    )
+    return bool(has_action and has_design_field and references_previous)
+
+
+
+
+def is_new_custom_design_request(prompt: str) -> bool:
+    """Identify explicit first-time custom design creation requests."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    has_creation = re.search(
+        r"\b(?:buat|buatkan|membuat|bikin|rancang|merancang)\b",
+        lower,
+    )
+    has_design_term = re.search(
+        r"\b(?:draf|draft|desain|rancangan)\b",
+        lower,
+    )
+    has_custom_item = re.search(
+        r"\b(?:custom|kitchen\s+set|meja\s+kompor|lemari|etalase|partisi)\b",
+        lower,
+    )
+
+    return bool(has_creation and has_design_term and has_custom_item)
+
+
 def generate_ai_response(
     user_prompt: str,
     full_prompt: str,
     matched_catalog_items,
     conversation_id: str,
     session_history,
+    active_design_state=None,
 ) -> str:
-    """Select a safe response path for greetings, catalog facts, and product queries."""
+    """Route active design changes before catalog shortcuts."""
     products = [item for item, _score in matched_catalog_items]
 
     # Penutup percakapan tidak memerlukan CTA atau panggilan Hermes.
     if is_gratitude_closing(user_prompt):
         return 'Sama-sama. Silakan lihat-lihat dulu. Semoga menemukan produk yang cocok.'
 
+    has_active_design_state = (
+        isinstance(active_design_state, dict)
+        and bool(active_design_state.get("category") or active_design_state.get("type"))
+    )
+
+    # A revision without its previous snapshot must ask for context, never dump catalog products.
+    if (
+        is_design_state_modification_without_state(user_prompt)
+        and not has_active_design_state
+    ):
+        print(
+            "[AGM Design] previous_design_referenced=True; state_missing; clarification required.",
+            flush=True,
+        )
+        return (
+            "Saya bisa membantu merevisi desain tersebut, tetapi draf desain sebelumnya "
+            "belum tersedia dalam percakapan ini. Silakan buka percakapan yang memuat draf "
+            "tersebut atau kirim ulang ringkasan bentuk, dimensi, material, dan fitur desainnya."
+        )
+
+    active_design_followup = is_design_state_followup(
+        user_prompt, active_design_state
+    )
+    new_custom_design = is_new_custom_design_request(user_prompt)
+
+    # New design creation and active design revisions must reach Hermes
+    # before catalog listing/fact shortcuts.
+    if active_design_followup or new_custom_design:
+        route_label = (
+            "active_design_followup"
+            if active_design_followup
+            else "new_custom_design"
+        )
+        print(
+            f"[AGM Design] {route_label}=True; catalog shortcuts bypassed.",
+            flush=True,
+        )
+
+        laya_advisory_context = build_laya_advisory_context(user_prompt)
+        if laya_advisory_context:
+            full_prompt = f"{full_prompt}\\n\\n{laya_advisory_context}"
+
+        try:
+            return call_hermes_cli(
+                full_prompt,
+                conversation_id=conversation_id,
+                history=session_history,
+            )
+        except Exception as hermes_err:
+            print(
+                f"Hermes design follow-up failed; safe fallback: "
+                f"{type(hermes_err).__name__}",
+                flush=True,
+            )
+            return (
+                "Maaf, draf desain belum berhasil diperbarui karena layanan "
+                "AI sedang mengalami gangguan. Spesifikasi sebelumnya tetap "
+                "menjadi acuan; silakan coba kembali."
+            )
+
     # Perbandingan material tidak boleh menjadi daftar katalog.
     if is_material_comparison_query(user_prompt):
         return catalog_material_comparison_response(user_prompt, products)
+
+    # Follow-up kombinasi material harus memakai material dari konteks user,
+    # bukan masuk ke jalur fakta bahan yang dapat menampilkan seluruh katalog.
+    if is_material_combination_examples_query(user_prompt):
+        return catalog_material_combination_response(
+            user_prompt,
+            products,
+            session_history,
+        )
 
     # Greetings bypass Hermes and catalog recommendation logic.
     if is_greeting_intent(user_prompt):
@@ -626,6 +1044,10 @@ def generate_ai_response(
         factual_response = catalog_fact_response(user_prompt, products)
         if factual_response:
             return factual_response
+
+    laya_advisory_context = build_laya_advisory_context(user_prompt)
+    if laya_advisory_context:
+        full_prompt = f"{full_prompt}\n\n{laya_advisory_context}"
 
     try:
         ai_response_text = call_hermes_cli(
@@ -736,6 +1158,7 @@ def normalize_hermes_product_block(
     max_recommendations: int | None = None,
     output_block_name: str = "json_product_recommendations",
     user_prompt: str | None = None,
+    preserve_intro: bool = False,
 ) -> str:
     """Rebuild cards from Hermes selections or explicitly requested factual rows."""
     catalog_by_id = {
@@ -908,10 +1331,11 @@ def normalize_hermes_product_block(
                 "produk yang lebih spesifik atau hubungi CS AGM."
             )
         # Never expose Hermes' raw catalog dump in recommendation responses.
-        clean = build_recommendation_intro(
-            user_prompt or "",
-            len(records),
-        )
+        if not preserve_intro:
+            clean = build_recommendation_intro(
+                user_prompt or "",
+                len(records),
+            )
 
     elif not records:
         return clean
@@ -997,15 +1421,21 @@ def catalog_material_comparison_response(prompt: str, items):
             for field in ("name", "category", "subcategory", "description")
         )
 
-        matched_labels = [
-            label for label, raw_pattern in material_patterns.items()
-            if re.search(raw_pattern, searchable, re.IGNORECASE)
+        matched_requested_labels = [
+            label
+            for label, pattern in requested
+            if pattern.search(searchable)
         ]
 
         name = str(item.get("name") or "").strip()
-        if len(matched_labels) >= 2 and name and name.casefold() not in seen_names:
+        if (
+            len(requested) >= 2
+            and len(matched_requested_labels) == len(requested)
+            and name
+            and name.casefold() not in seen_names
+        ):
             seen_names.add(name.casefold())
-            combination_examples.append((name, matched_labels))
+            combination_examples.append((name, matched_requested_labels))
 
         if len(combination_examples) >= 3:
             break
@@ -1038,6 +1468,138 @@ def catalog_material_comparison_response(prompt: str, items):
 
     return "\n".join(lines)
 
+
+
+
+def catalog_material_combination_response(prompt: str, items, session_history):
+    """Return at most three unique products that mention every requested material."""
+    requested = resolve_material_combination_labels(prompt, session_history)
+
+    if len(requested) < 2:
+        return (
+            "Bisa saya carikan. Material apa saja yang ingin Anda kombinasikan, "
+            "misalnya ACP, kaca, dan aluminium?"
+        )
+
+    requested_patterns = [
+        (label, MATERIAL_FOLLOWUP_PATTERNS[label])
+        for label in requested
+    ]
+
+    matching_products = []
+    card_eligible_products = []
+    seen_names = set()
+    seen_ids = set()
+
+    for item in items or []:
+        searchable = " ".join(
+            str(item.get(field) or "")
+            for field in ("name", "category", "subcategory", "description")
+        )
+
+        if not all(
+            re.search(pattern, searchable, re.IGNORECASE)
+            for _label, pattern in requested_patterns
+        ):
+            continue
+
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+
+        normalized_name = name.casefold()
+        product_id = str(item.get("id") or "").strip()
+
+        if normalized_name in seen_names:
+            continue
+        if product_id and product_id in seen_ids:
+            continue
+
+        seen_names.add(normalized_name)
+        if product_id:
+            seen_ids.add(product_id)
+
+        matched_labels = extract_catalog_material_labels(searchable)
+        candidate = dict(item)
+
+        # Support the catalog's secondary image array without inventing URLs.
+        image_url = candidate.get("image_url")
+        if not image_url:
+            images = candidate.get("images")
+            if isinstance(images, list):
+                image_url = next(
+                    (
+                        value.strip()
+                        for value in images
+                        if isinstance(value, str) and value.strip()
+                    ),
+                    "",
+                )
+        candidate["image_url"] = image_url or ""
+
+        candidate["_matched_material_labels"] = matched_labels
+        matching_products.append(candidate)
+
+        if (
+            catalog_int_value(candidate.get("stock")) > 0
+            and bool(candidate["image_url"])
+        ):
+            card_eligible_products.append(candidate)
+
+    if not matching_products:
+        return (
+            "Saya belum menemukan produk dalam hasil katalog yang mencantumkan "
+            "seluruh kombinasi material "
+            + ", ".join(requested)
+            + " secara bersamaan. Anda dapat menyebutkan kombinasi material "
+              "lain untuk saya periksa."
+        )
+
+    # Prefer products eligible for cards. If none qualify, retain up to three
+    # grounded textual examples without creating unsupported product cards.
+    selected = (
+        card_eligible_products[:3]
+        if card_eligible_products
+        else matching_products[:3]
+    )
+
+    lines = [
+        "Ada. Berikut contoh produk AGM yang pada nama atau deskripsi "
+        "katalognya mencantumkan seluruh material yang Anda tanyakan:"
+    ]
+
+    for product in selected:
+        labels = product["_matched_material_labels"]
+        lines.append(
+            f"- **{product['name']}** — catatan katalog menyebut "
+            + ", ".join(labels)
+            + "."
+        )
+
+    lines.extend([
+        "",
+        "Catatan: penyebutan material berasal dari nama atau deskripsi katalog, "
+        "bukan dari kolom komposisi material terpisah. Detail konstruksi setiap "
+        "produk tetap perlu dikonfirmasi kepada staf teknis AGM.",
+    ])
+
+    response = "\n".join(lines)
+
+    if card_eligible_products:
+        # Only the exact textual selections are passed to the card normalizer.
+        return normalize_hermes_product_block(
+            response,
+            selected,
+            max_recommendations=3,
+            user_prompt=prompt,
+            preserve_intro=True,
+        )
+
+    response += (
+        "\n\nKartu produk belum dapat ditampilkan karena produk yang cocok "
+        "belum memenuhi syarat stok positif dan foto katalog."
+    )
+    return response
 
 
 def catalog_fact_response(prompt: str, items):
@@ -1272,6 +1834,123 @@ def load_conversation_history(conversation_id: str, current_job_id: str, limit: 
 
 
 
+
+def infer_canonical_design_category(raw_category, user_prompt="", previous_state=None):
+    """Infer furniture category from AI output, prompt, and previous state."""
+    previous = previous_state if isinstance(previous_state, dict) else {}
+    raw = str(raw_category or "").strip().lower()
+
+    # Respect an explicit, recognizable category from the model.
+    if "kitchen" in raw or "dapur" in raw:
+        return "kitchen_set"
+    if "meja makan" in raw or "dining" in raw:
+        return "dining_table"
+    if "lemari" in raw or "wardrobe" in raw:
+        return "wardrobe"
+    if "sofa" in raw:
+        return "sofa"
+    if "tv" in raw or "credenza" in raw:
+        return "tv_cabinet"
+    if "kursi" in raw or "chair" in raw:
+        return "chair"
+    if raw in {"table", "meja"}:
+        return "table"
+
+    # If category is missing or generic, use prompt and previous design.
+    previous_text = " ".join([
+        str(previous.get("category") or ""),
+        str(previous.get("subcategory") or ""),
+        str(previous.get("shape") or ""),
+        str(previous.get("material") or ""),
+        str(previous.get("notes") or ""),
+        " ".join(str(x) for x in previous.get("requirements", []))
+        if isinstance(previous.get("requirements"), list) else ""
+    ])
+
+    context = f"{user_prompt or ''} {previous_text}".lower()
+
+    if any(term in context for term in ("kitchen", "dapur", "kompor", "sink")):
+        return "kitchen_set"
+    if "meja makan" in context or "dining" in context:
+        return "dining_table"
+    if "lemari" in context or "wardrobe" in context:
+        return "wardrobe"
+    if "sofa" in context:
+        return "sofa"
+    if "tv cabinet" in context or "credenza" in context:
+        return "tv_cabinet"
+    if "kursi" in context or "chair" in context:
+        return "chair"
+    if "meja" in context or "table" in context:
+        return "table"
+
+    return "other"
+
+
+def extract_json_design_state_block(response_text: str):
+    """Extract fenced or plain json_design_state and normalize its type alias.
+
+    Returns (parsed_object, (start, end)).
+    The span includes the marker and JSON payload, plus closing fence if present.
+    """
+    if not isinstance(response_text, str):
+        return None, None
+
+    fenced_match = re.search(
+        r"```json_design_state[ \t]*(?:\r?\n)?",
+        response_text,
+    )
+
+    if fenced_match:
+        marker = fenced_match
+        is_fenced = True
+    else:
+        marker = re.search(
+            r"(?m)^[ \t]*json_design_state[ \t]*\r?\n",
+            response_text,
+        )
+        is_fenced = False
+
+    if not marker:
+        return None, None
+
+    payload_start = marker.end()
+    closing_fence = (
+        response_text.find("```", payload_start)
+        if is_fenced else -1
+    )
+    payload_end = (
+        closing_fence
+        if closing_fence >= 0
+        else len(response_text)
+    )
+
+    payload = response_text[payload_start:payload_end]
+    leading_whitespace = len(payload) - len(payload.lstrip())
+    json_text = payload[leading_whitespace:]
+
+    parsed, consumed = json.JSONDecoder().raw_decode(json_text)
+
+    # A fenced state block must contain JSON only.
+    if is_fenced and json_text[consumed:].strip():
+        raise ValueError("Unexpected content inside json_design_state fence")
+
+    json_end = payload_start + leading_whitespace + consumed
+    block_end = (
+        closing_fence + 3
+        if is_fenced and closing_fence >= 0
+        else json_end
+    )
+
+    if isinstance(parsed, dict):
+        category = parsed.get("category") or parsed.get("type")
+        if category:
+            parsed["category"] = category
+        parsed.pop("type", None)
+
+    return parsed, (marker.start(), block_end)
+
+
 def process_ai_job(job):
     job_id = job['id']
     conversation_id = job['conversation_id']
@@ -1294,7 +1973,16 @@ def process_ai_job(job):
     except Exception:
         pass
 
-    print(f"[{time.strftime('%H:%M:%S')}] Processing job {job_id} for session {conversation_id}: '{user_prompt[:50]}...'")
+    design_followup = is_design_state_followup(
+        user_prompt,
+        incoming_design_state,
+    )
+    print(
+        f"[{time.strftime('%H:%M:%S')}] Processing job {job_id} "
+        f"for session {conversation_id}: '{user_prompt[:50]}...' "
+        f"active_design_followup={design_followup}",
+        flush=True,
+    )
     session_history = load_conversation_history(conversation_id, job_id)
 
 
@@ -1436,11 +2124,26 @@ def process_ai_job(job):
                 if kitchen_query and not any(k in searchable for k in ("dapur", "kitchen")):
                     return False
                 return product_matches_constraints(item, user_prompt)
-            matched_catalog_items = [(item, score_item(item)) for item in ranked_items if (score_item(item) > 0 or broad_catalog_query) and query_relevant(item)]
-            has_catalog_match = bool(matched_catalog_items)
-            top_items = ranked_items if any(score_item(it) > 0 for it in ranked_items) else (catalog_items if broad_catalog_query else [])
+            if design_followup:
+                matched_catalog_items = []
+                has_catalog_match = False
+                top_items = []
+                print(
+                    "[AGM Design] catalog candidates suppressed for active design follow-up.",
+                    flush=True,
+                )
+            elif is_material_combination_examples_query(user_prompt):
+                # "Bahan tersebut" may not repeat the materials in the latest
+                # turn. Preserve all fetched catalog rows for exact filtering.
+                matched_catalog_items = build_material_combination_candidate_pool(catalog_items)
+                has_catalog_match = bool(matched_catalog_items)
+                top_items = ranked_items if any(score_item(it) > 0 for it in ranked_items) else (catalog_items if broad_catalog_query else [])
+            else:
+                matched_catalog_items = [(item, score_item(item)) for item in ranked_items if (score_item(item) > 0 or broad_catalog_query) and query_relevant(item)]
+                has_catalog_match = bool(matched_catalog_items)
+                top_items = ranked_items if any(score_item(it) > 0 for it in ranked_items) else (catalog_items if broad_catalog_query else [])
 
-            if ranked_items and score_item(ranked_items[0]) > 0:
+            if not design_followup and ranked_items and score_item(ranked_items[0]) > 0:
                 top_item = ranked_items[0]
                 top_img = top_item.get("image_url") or (top_item.get("images") and top_item.get("images")[0])
                 if top_img:
@@ -1477,7 +2180,10 @@ def process_ai_job(job):
                 def fallback_score(item):
                     text = " ".join(str(item.get(key, "")) for key in ("name", "category", "subcategory", "description")).lower()
                     return sum(1 for term in query_terms if term in text)
-                matched_catalog_items = [(item, fallback_score(item)) for item in catalog_items if fallback_score(item) > 0 and product_matches_constraints(item, user_prompt)]
+                if is_material_combination_examples_query(user_prompt):
+                    matched_catalog_items = build_material_combination_candidate_pool(catalog_items)
+                else:
+                    matched_catalog_items = [(item, fallback_score(item)) for item in catalog_items if fallback_score(item) > 0 and product_matches_constraints(item, user_prompt)]
                 matched_catalog_items.sort(key=lambda pair: (pair[1], pair[0].get("stock", 0)), reverse=True)
                 catalog_context += json.dumps(catalog_items, ensure_ascii=False, default=str)
                 catalog_context += "\n[/KATALOG SUPABASE]"
@@ -1505,6 +2211,7 @@ def process_ai_job(job):
             matched_catalog_items=matched_catalog_items,
             conversation_id=conversation_id,
             session_history=session_history,
+            active_design_state=incoming_design_state,
         )
 
         # Check if job was cancelled during LLM inference
@@ -1519,132 +2226,117 @@ def process_ai_job(job):
         # Parse & Validate Output Design State
         updated_design_state = incoming_design_state
         design_state_updated = False
+        design_state_block = None
         try:
-            if "```json_design_state" in ai_response_text:
-                parts = ai_response_text.split("```json_design_state")
-                if len(parts) > 1:
-                    json_str = parts[1].split("```")[0].strip()
-                    parsed = json.loads(json_str)
-                    if isinstance(parsed, dict) and parsed.get('category'):
-                        # Preserve previous design fields unless explicitly updated.
-                        previous = incoming_design_state if isinstance(incoming_design_state, dict) else {}
-                        previous_dims = previous.get('dimensions')
-                        parsed_dims = parsed.get('dimensions')
-                        parsed = {**previous, **parsed}
-                        parsed['dimensions'] = {
-                            **(previous_dims if isinstance(previous_dims, dict) else {}),
-                            **(parsed_dims if isinstance(parsed_dims, dict) else {})
+            parsed, design_state_block = extract_json_design_state_block(ai_response_text)
+            if isinstance(parsed, dict) and parsed:
+                # Preserve previous design fields unless explicitly updated.
+                previous = incoming_design_state if isinstance(incoming_design_state, dict) else {}
+                previous_dims = previous.get('dimensions')
+                parsed_dims = parsed.get('dimensions')
+                parsed = {**previous, **parsed}
+                parsed['dimensions'] = {
+                    **(previous_dims if isinstance(previous_dims, dict) else {}),
+                    **(parsed_dims if isinstance(parsed_dims, dict) else {})
+                }
+
+                # --- CANONICAL STATE NORMALIZATION ---
+                # 1. Infer and normalize category, including omitted/generic AI labels.
+                parsed['category'] = infer_canonical_design_category(
+                    parsed.get('category') or parsed.get('type'),
+                    user_prompt,
+                    previous
+                )
+
+                # 2. Capacity Normalization to Integer
+                raw_cap = parsed.get('capacity')
+                if raw_cap is not None:
+                    nums = re.findall(r'\d+', str(raw_cap))
+                    if nums:
+                        parsed['capacity'] = int(nums[0])
+
+                # 3. Dimension Semantics Normalization (length/width/depth/height)
+                dims = parsed.get('dimensions')
+                if not isinstance(dims, dict):
+                    dims = {}
+
+                # Map legacy width if length is missing and width was used as length
+                legacy_width = parsed.get('width')
+                legacy_depth = parsed.get('depth')
+                legacy_height = parsed.get('height')
+
+                if legacy_width is not None and dims.get('length') is None:
+                    dims['length'] = int(legacy_width) if str(legacy_width).isdigit() else legacy_width
+                if legacy_depth is not None and dims.get('width') is None:
+                    dims['width'] = int(legacy_depth) if str(legacy_depth).isdigit() else legacy_depth
+                if legacy_height is not None and dims.get('height') is None:
+                    dims['height'] = int(legacy_height) if str(legacy_height).isdigit() else legacy_height
+
+                if 'unit' not in dims:
+                    dims['unit'] = 'cm'
+
+                parsed['dimensions'] = dims
+
+                # Remove legacy top-level dimension keys to enforce clean canonical schema
+                parsed.pop('width', None)
+                parsed.pop('depth', None)
+                parsed.pop('height', None)
+
+                # Versioning & Visualization State Lifecycle Guarantee
+                if incoming_design_state and isinstance(incoming_design_state, dict):
+                    raw_prev_ver = incoming_design_state.get('version', 1)
+                    try:
+                        prev_ver = max(1, int(raw_prev_ver))
+                    except (TypeError, ValueError, OverflowError):
+                        prev_ver = 1
+                    parsed['version'] = prev_ver + 1
+
+                    # Inherit or set stale visualization status if state changed
+                    raw_prev_vis = incoming_design_state.get('visualization')
+                    prev_vis = raw_prev_vis if isinstance(raw_prev_vis, dict) else {}
+                    raw_new_vis = parsed.get('visualization')
+                    new_vis = dict(raw_new_vis) if isinstance(raw_new_vis, dict) else {}
+
+                    if prev_vis.get('status') == 'ready':
+                        new_vis['status'] = 'stale'
+                        new_vis['imageUrl'] = prev_vis.get('imageUrl') # Retain as previous reference
+                        new_vis['designVersion'] = prev_vis.get('designVersion', prev_ver)
+                        # Preserve history
+                        raw_history = prev_vis.get('visualizationHistory')
+                        hist = [h for h in raw_history if isinstance(h, dict)] if isinstance(raw_history, list) else []
+                        if prev_vis.get('imageUrl') and not any(h.get('imageUrl') == prev_vis.get('imageUrl') for h in hist):
+                            hist.append({
+                                'designVersion': prev_vis.get('designVersion', prev_ver),
+                                'imageUrl': prev_vis.get('imageUrl'),
+                                'generatedAt': prev_vis.get('generatedAt')
+                            })
+                        new_vis['visualizationHistory'] = hist
+                    elif not new_vis.get('status'):
+                        new_vis['status'] = 'not_configured'
+                        new_vis['designVersion'] = parsed['version']
+                        raw_history = prev_vis.get('visualizationHistory')
+                        new_vis['visualizationHistory'] = (
+                            [h for h in raw_history if isinstance(h, dict)]
+                            if isinstance(raw_history, list) else []
+                        )
+                    parsed['visualization'] = new_vis
+                else:
+                    try:
+                        parsed['version'] = max(1, int(parsed.get('version', 1)))
+                    except (TypeError, ValueError, OverflowError):
+                        parsed['version'] = 1
+                    raw_vis = parsed.get('visualization')
+                    if not isinstance(raw_vis, dict):
+                        parsed['visualization'] = {
+                            'status': 'not_configured',
+                            'designVersion': parsed['version']
                         }
+                    elif not raw_vis.get('status'):
+                        raw_vis['status'] = 'not_configured'
+                        raw_vis.setdefault('designVersion', parsed['version'])
 
-                        # --- CANONICAL STATE NORMALIZATION ---
-                        # 1. Category Normalization
-                        raw_cat = str(parsed.get('category', '')).lower()
-                        if 'meja makan' in raw_cat or 'dining' in raw_cat:
-                            parsed['category'] = 'dining_table'
-                        elif 'lemari' in raw_cat or 'wardrobe' in raw_cat:
-                            parsed['category'] = 'wardrobe'
-                        elif 'sofa' in raw_cat:
-                            parsed['category'] = 'sofa'
-                        elif 'tv' in raw_cat or 'credenza' in raw_cat:
-                            parsed['category'] = 'tv_cabinet'
-                        elif 'kitchen' in raw_cat:
-                            parsed['category'] = 'kitchen_set'
-                        elif 'kursi' in raw_cat or 'chair' in raw_cat:
-                            parsed['category'] = 'chair'
-                        elif 'meja' in raw_cat or 'table' in raw_cat:
-                            parsed['category'] = 'table'
-                        else:
-                            parsed['category'] = 'other'
-
-                        # 2. Capacity Normalization to Integer
-                        raw_cap = parsed.get('capacity')
-                        if raw_cap is not None:
-                            nums = re.findall(r'\d+', str(raw_cap))
-                            if nums:
-                                parsed['capacity'] = int(nums[0])
-
-                        # 3. Dimension Semantics Normalization (length/width/depth/height)
-                        dims = parsed.get('dimensions')
-                        if not isinstance(dims, dict):
-                            dims = {}
-
-                        # Map legacy width if length is missing and width was used as length
-                        legacy_width = parsed.get('width')
-                        legacy_depth = parsed.get('depth')
-                        legacy_height = parsed.get('height')
-
-                        if legacy_width is not None and dims.get('length') is None:
-                            dims['length'] = int(legacy_width) if str(legacy_width).isdigit() else legacy_width
-                        if legacy_depth is not None and dims.get('width') is None:
-                            dims['width'] = int(legacy_depth) if str(legacy_depth).isdigit() else legacy_depth
-                        if legacy_height is not None and dims.get('height') is None:
-                            dims['height'] = int(legacy_height) if str(legacy_height).isdigit() else legacy_height
-
-                        if 'unit' not in dims:
-                            dims['unit'] = 'cm'
-
-                        parsed['dimensions'] = dims
-
-                        # Remove legacy top-level dimension keys to enforce clean canonical schema
-                        parsed.pop('width', None)
-                        parsed.pop('depth', None)
-                        parsed.pop('height', None)
-
-                        # Versioning & Visualization State Lifecycle Guarantee
-                        if incoming_design_state and isinstance(incoming_design_state, dict):
-                            raw_prev_ver = incoming_design_state.get('version', 1)
-                            try:
-                                prev_ver = max(1, int(raw_prev_ver))
-                            except (TypeError, ValueError, OverflowError):
-                                prev_ver = 1
-                            parsed['version'] = prev_ver + 1
-
-                            # Inherit or set stale visualization status if state changed
-                            raw_prev_vis = incoming_design_state.get('visualization')
-                            prev_vis = raw_prev_vis if isinstance(raw_prev_vis, dict) else {}
-                            raw_new_vis = parsed.get('visualization')
-                            new_vis = dict(raw_new_vis) if isinstance(raw_new_vis, dict) else {}
-
-                            if prev_vis.get('status') == 'ready':
-                                new_vis['status'] = 'stale'
-                                new_vis['imageUrl'] = prev_vis.get('imageUrl') # Retain as previous reference
-                                new_vis['designVersion'] = prev_vis.get('designVersion', prev_ver)
-                                # Preserve history
-                                raw_history = prev_vis.get('visualizationHistory')
-                                hist = [h for h in raw_history if isinstance(h, dict)] if isinstance(raw_history, list) else []
-                                if prev_vis.get('imageUrl') and not any(h.get('imageUrl') == prev_vis.get('imageUrl') for h in hist):
-                                    hist.append({
-                                        'designVersion': prev_vis.get('designVersion', prev_ver),
-                                        'imageUrl': prev_vis.get('imageUrl'),
-                                        'generatedAt': prev_vis.get('generatedAt')
-                                    })
-                                new_vis['visualizationHistory'] = hist
-                            elif not new_vis.get('status'):
-                                new_vis['status'] = 'not_configured'
-                                new_vis['designVersion'] = parsed['version']
-                                raw_history = prev_vis.get('visualizationHistory')
-                                new_vis['visualizationHistory'] = (
-                                    [h for h in raw_history if isinstance(h, dict)]
-                                    if isinstance(raw_history, list) else []
-                                )
-                            parsed['visualization'] = new_vis
-                        else:
-                            try:
-                                parsed['version'] = max(1, int(parsed.get('version', 1)))
-                            except (TypeError, ValueError, OverflowError):
-                                parsed['version'] = 1
-                            raw_vis = parsed.get('visualization')
-                            if not isinstance(raw_vis, dict):
-                                parsed['visualization'] = {
-                                    'status': 'not_configured',
-                                    'designVersion': parsed['version']
-                                }
-                            elif not raw_vis.get('status'):
-                                raw_vis['status'] = 'not_configured'
-                                raw_vis.setdefault('designVersion', parsed['version'])
-
-                        updated_design_state = parsed
-                        design_state_updated = True
+                updated_design_state = parsed
+                design_state_updated = True
         except Exception as parse_state_err:
             print(f"[{time.strftime('%H:%M:%S')}] Warning: Failed parsing updated design_state: {parse_state_err}. Retaining previous state.")
 
@@ -1656,14 +2348,18 @@ def process_ai_job(job):
                 indent=2
             )
             canonical_block = f"```json_design_state\n{canonical_json}\n```"
-            ai_response_text, replaced = re.subn(
-                r"```json_design_state\s*([\s\S]*?)\s*```",
-                lambda _match: canonical_block,
-                ai_response_text,
-                count=1
-            )
-            if replaced != 1:
-                print(f"[{time.strftime('%H:%M:%S')}] Warning: Could not replace normalized design_state response block.")
+            if design_state_block:
+                block_start, block_end = design_state_block
+                ai_response_text = (
+                    ai_response_text[:block_start]
+                    + canonical_block
+                    + ai_response_text[block_end:]
+                )
+            else:
+                print(
+                    f"[{time.strftime('%H:%M:%S')}] Warning: "
+                    "Design state was normalized but its source block span is missing."
+                )
 
         update_payload = {
             "status": "completed",
@@ -1698,6 +2394,9 @@ def claim_ai_job():
     retry_delays = (1, 2)
 
     for attempt in range(3):
+        if _SHUTDOWN_REQUESTED:
+            return None
+
         try:
             result = supabase.rpc(
                 "claim_ai_job",
@@ -1742,16 +2441,36 @@ def recover_stale_jobs():
     """
     return
 
+def _handle_shutdown_signal(signum, _frame):
+    """Stop claiming new jobs; let an already claimed job finish."""
+    global _SHUTDOWN_REQUESTED
+    _SHUTDOWN_REQUESTED = True
+    signal_name = signal.Signals(signum).name
+    print(
+        f"[{time.strftime('%H:%M:%S')}] "
+        f"{signal_name} received; finishing current job before shutdown."
+    )
+
+
 def listen_for_new_jobs():
-    """Main worker loop: claim jobs atomically via RPC and process them."""
-    while True:
+    """Claim and process jobs until a graceful shutdown is requested."""
+    signal.signal(signal.SIGTERM, _handle_shutdown_signal)
+    signal.signal(signal.SIGINT, _handle_shutdown_signal)
+
+    print(f"[{time.strftime('%H:%M:%S')}] Worker started; target={WORKER_TARGET}")
+
+    while not _SHUTDOWN_REQUESTED:
         try:
             job = claim_ai_job()
             if job:
                 process_ai_job(job)
         except Exception as e:
             print(f"[{time.strftime('%H:%M:%S')}] Error in worker loop: {e}")
-        time.sleep(3)
+
+        if not _SHUTDOWN_REQUESTED:
+            time.sleep(3)
+
+    print(f"[{time.strftime('%H:%M:%S')}] Worker stopped gracefully.")
 
 if __name__ == "__main__":
     listen_for_new_jobs()
