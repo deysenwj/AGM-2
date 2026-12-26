@@ -319,8 +319,14 @@ export function classifyUserIntent(
     hasStoreReference ||
     (asksWhereAddress && !/\b(?:pengiriman|tujuan)\b/i.test(clean))
   );
+  const asksStoreLocation =
+    asksWhereAddress &&
+    hasStoreReference &&
+    !/\b(?:pengiriman|kirim|tujuan)\b/i.test(clean);
+
   const hasShowroomWords =
     /showroom|lokasi toko|alamat toko|alamat agm|alamatnya|toko di mana|dimana toko|alamat fisik/i.test(clean)
+    || asksStoreLocation
     || hasStoreAddress;
   const hasProductWords = /rekomendasi|lemari|meja|rak|kitchen|harga|stok|beli|pesan|juta|budget|acp|kaca/i.test(clean);
   if (hasShowroomWords && !hasProductWords) {
