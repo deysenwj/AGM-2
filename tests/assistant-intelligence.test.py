@@ -327,6 +327,85 @@ class AssistantIntelligenceTests(unittest.TestCase):
         self.assertNotIn("json_product_recommendations", normalized)
         self.assertNotIn("abc-123", normalized)
 
+    def test_product_comparison_filters_zero_stock_hermes_recommendation(self):
+        prompt = (
+            "Bandingkan etalase 1 meter dengan "
+            "lemari pajang 1 pintu +lampu."
+        )
+        self.assertFalse(ai_worker.is_catalog_recommendation_intent(prompt))
+
+        products = [
+            {
+                "id": "stocked-etalase",
+                "name": "Etalase 1 meter",
+                "subcategory": "Etalase",
+                "price": 1200000,
+                "discount": 50000,
+                "stock": 1,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/etalase.jpg",
+            },
+            {
+                "id": "zero-stock-lemari",
+                "name": "Lemari pajang 1 pintu +lampu",
+                "subcategory": "Lemari pajang",
+                "price": 1120000,
+                "discount": 50000,
+                "stock": 0,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/lemari.jpg",
+            },
+            {
+                "id": "unselected-rak",
+                "name": "Rak aluminium",
+                "subcategory": "Rak",
+                "price": 900000,
+                "discount": 0,
+                "stock": 2,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/rak.jpg",
+            },
+        ]
+        hermes_response = (
+            "Perbandingan tepat. Etalase cocok untuk transaksi, "
+            "sedangkan lemari pajang cocok untuk display vertikal.\n\n"
+            "```json_product_recommendations\n"
+            + json.dumps([
+                {"id": "stocked-etalase"},
+                {"id": "zero-stock-lemari"},
+            ])
+            + "\n```"
+        )
+
+        with patch.object(
+            ai_worker, "catalog_fact_response", return_value=None
+        ), patch.object(
+            ai_worker, "call_hermes_cli", return_value=hermes_response
+        ):
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [(item, 10) for item in products],
+                "product-comparison-stock-filter-test",
+                [],
+            )
+
+        self.assertIn("Perbandingan tepat.", response)
+        block = re.search(
+            r"```json_product_recommendations\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block)
+        records = json.loads(block.group(1))
+        self.assertEqual(
+            [record["id"] for record in records],
+            ["stocked-etalase"],
+        )
+        self.assertEqual(records[0]["stock"], 1)
+        self.assertNotIn("zero-stock-lemari", block.group(1))
+        self.assertNotIn("unselected-rak", block.group(1))
+
     def test_broad_recommendation_asks_clarification_without_calling_hermes(self):
         prompt = "Tolong rekomendasikan produk aluminium yang tersedia di katalog AGM."
 
