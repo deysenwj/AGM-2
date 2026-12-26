@@ -82,10 +82,10 @@ const parseProductRecommendations = (rawText: string): AIProductRecommendation[]
       (item: any) => item && typeof item.name === 'string' && item.name.trim()
     );
 
-    // Daftar katalog tampil seluruhnya; rekomendasi tetap maksimal tiga.
+    // Katalog tampil seluruhnya; rekomendasi dibatasi maksimal lima kartu.
     const displayedProducts = catalogMatch
       ? validProducts
-      : validProducts.slice(0, 3);
+      : validProducts.slice(0, 5);
 
     return displayedProducts.map((item: any) => ({
       id: typeof item.id === 'string' ? item.id : undefined,

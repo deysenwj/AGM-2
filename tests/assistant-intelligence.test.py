@@ -20,6 +20,158 @@ class AssistantIntelligenceTests(unittest.TestCase):
         self.assertTrue(ai_worker.product_matches_constraints(item, 'butuh lemari dua pintu'))
         self.assertFalse(ai_worker.product_matches_constraints({'name': 'Meja', 'subcategory': 'Meja', 'description': ''}, 'butuh lemari dua pintu'))
 
+    def test_contextual_alternatives_relax_only_door_count_and_keep_constraints(self):
+        catalog = [
+            {
+                "id": "wardrobe-five-zero",
+                "name": "Lemari pakaian ACP 5 pintu",
+                "category": "Furniture",
+                "subcategory": "Lemari pakaian",
+                "description": "Lemari ACP",
+                "stock": 0,
+                "image_url": "https://res.cloudinary.com/test/five-zero.jpg",
+            },
+            {
+                "id": "wardrobe-four-acp",
+                "name": "Lemari pakaian ACP 4 pintu",
+                "category": "Furniture",
+                "subcategory": "Lemari pakaian",
+                "description": "Lemari ACP",
+                "stock": 2,
+                "image_url": "https://res.cloudinary.com/test/four-acp.jpg",
+            },
+            {
+                "id": "wardrobe-three-glass",
+                "name": "Lemari pakaian kaca 3 pintu",
+                "category": "Furniture",
+                "subcategory": "Lemari pakaian",
+                "description": "Lemari kaca",
+                "stock": 2,
+                "image_url": "https://res.cloudinary.com/test/three-glass.jpg",
+            },
+            {
+                "id": "kitchen-four-acp",
+                "name": "Lemari dapur ACP 4 pintu",
+                "category": "Furniture",
+                "subcategory": "Lemari dapur",
+                "description": "Lemari ACP",
+                "stock": 3,
+                "image_url": "https://res.cloudinary.com/test/kitchen-four.jpg",
+            },
+            {
+                "id": "wardrobe-four-no-image",
+                "name": "Lemari pakaian ACP 4 pintu model B",
+                "category": "Furniture",
+                "subcategory": "Lemari pakaian",
+                "description": "Lemari ACP",
+                "stock": 2,
+            },
+        ]
+
+        prompt = "Rekomendasikan lemari pakaian ACP 5 pintu"
+        candidates = ai_worker.build_contextual_recommendation_candidates(
+            prompt,
+            catalog,
+        )
+
+        self.assertEqual(
+            [item["id"] for item in candidates],
+            ["wardrobe-four-acp"],
+        )
+        self.assertEqual(ai_worker.extract_door_count("lemari sepuluh pintu"), 10)
+        self.assertEqual(ai_worker.extract_door_count("lemari tujuh pt"), 7)
+
+    def test_unavailable_door_count_uses_hermes_selected_contextual_alternative(self):
+        prompt = "Rekomendasikan lemari pakaian ACP 5 pintu"
+        catalog = [
+            {
+                "id": "wardrobe-four",
+                "name": "Lemari pakaian ACP 4 pintu",
+                "category": "Furniture",
+                "subcategory": "Lemari pakaian",
+                "description": "Lemari pakaian berbahan ACP",
+                "price": 2400000,
+                "discount": 0,
+                "stock": 2,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/wardrobe-four.jpg",
+            },
+            {
+                "id": "wardrobe-three",
+                "name": "Lemari pakaian ACP 3 pintu",
+                "category": "Furniture",
+                "subcategory": "Lemari pakaian",
+                "description": "Lemari pakaian berbahan ACP",
+                "price": 2200000,
+                "discount": 0,
+                "stock": 1,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/wardrobe-three.jpg",
+            },
+            {
+                "id": "kitchen-four",
+                "name": "Lemari dapur ACP 4 pintu",
+                "category": "Furniture",
+                "subcategory": "Lemari dapur",
+                "description": "Lemari dapur ACP",
+                "price": 2000000,
+                "discount": 0,
+                "stock": 3,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/kitchen-four.jpg",
+            },
+            {
+                "id": "wardrobe-five-zero",
+                "name": "Lemari pakaian ACP 5 pintu",
+                "category": "Furniture",
+                "subcategory": "Lemari pakaian",
+                "description": "Lemari pakaian ACP",
+                "price": 3000000,
+                "discount": 0,
+                "stock": 0,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/wardrobe-five.jpg",
+            },
+        ]
+        hermes_response = (
+            "```json_product_recommendations\n"
+            + json.dumps([{"id": "wardrobe-four"}])
+            + "\n```"
+        )
+
+        with patch.object(
+            ai_worker,
+            "call_hermes_cli",
+            return_value=hermes_response,
+        ) as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                "[KATALOG TEST]",
+                [],
+                "contextual-door-fallback-test",
+                [],
+                catalog_snapshot=catalog,
+            )
+
+        hermes.assert_called_once()
+        hermes_prompt = hermes.call_args.args[0]
+        self.assertIn("CONTEXTUAL PRODUCT ALTERNATIVES", hermes_prompt)
+        self.assertIn("wardrobe-four", hermes_prompt)
+        self.assertNotIn('"id": "kitchen-four"', hermes_prompt)
+
+        block = re.search(
+            r"```json_product_recommendations\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block)
+        records = json.loads(block.group(1))
+        self.assertEqual([record["id"] for record in records], ["wardrobe-four"])
+        self.assertIn("5 pintu belum ditemukan", response.lower())
+        self.assertIn("berbeda dari permintaan", response.lower())
+        self.assertNotIn("kitchen-four", block.group(1))
+        self.assertNotIn("wardrobe-five-zero", block.group(1))
+
     def test_product_comparison_matches_each_side_independently(self):
         prompt = (
             "Bandingkan etalase 1 meter dengan "
@@ -531,6 +683,416 @@ class AssistantIntelligenceTests(unittest.TestCase):
         for prompt in negative:
             with self.subTest(prompt=prompt):
                 self.assertFalse(ai_worker.is_catalog_recommendation_intent(prompt))
+
+    def test_explicit_recommendation_count_supports_up_to_five(self):
+        self.assertEqual(
+            ai_worker.extract_requested_recommendation_count(
+                "Rekomendasi 5 lemari"
+            ),
+            5,
+        )
+        self.assertEqual(
+            ai_worker.extract_requested_recommendation_count(
+                "Rekomendasikan lima lemari"
+            ),
+            5,
+        )
+        self.assertEqual(
+            ai_worker.extract_requested_recommendation_count(
+                "Rekomendasi empat lemari"
+            ),
+            4,
+        )
+        self.assertEqual(
+            ai_worker.extract_requested_recommendation_count(
+                "Rekomendasikan lemari 5 pintu"
+            ),
+            3,
+        )
+        self.assertEqual(
+            ai_worker.extract_requested_recommendation_count(
+                "Rekomendasi lemari"
+            ),
+            3,
+        )
+        for prompt in (
+            "Rekomendasi 6 lemari",
+            "Rekomendasi 10 lemari",
+            "Rekomendasikan enam lemari",
+            "Rekomendasikan sepuluh lemari",
+        ):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(
+                    ai_worker.extract_requested_recommendation_count(prompt),
+                    5,
+                )
+
+    def test_recommendation_count_correction_completes_five_same_category(self):
+        prompt = "Saya minta 5 kenapa anda hanya memberikan 3"
+        previous_prompt = "Rekomendasi 5 lemari"
+
+        catalog = [
+            {
+                "id": f"wardrobe-{index}",
+                "name": f"Lemari Aluminium {index} Pintu",
+                "category": "Furniture",
+                "subcategory": "Lemari",
+                "price": 1000000 + index * 100000,
+                "discount": 0,
+                "stock": 2,
+                "unit": "Pcs",
+                "image_url": f"https://res.cloudinary.com/test/wardrobe-{index}.jpg",
+            }
+            for index in range(1, 6)
+        ]
+        catalog.append({
+            "id": "kitchen-unrelated",
+            "name": "Kitchen Set Aluminium",
+            "category": "Furniture",
+            "subcategory": "Kitchen Set",
+            "price": 3000000,
+            "discount": 0,
+            "stock": 4,
+            "unit": "Pcs",
+            "image_url": "https://res.cloudinary.com/test/kitchen.jpg",
+        })
+
+        history = [
+            {"role": "user", "content": previous_prompt},
+            {
+                "role": "assistant",
+                "content": (
+                    "Berikut tiga lemari:\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps([
+                        {"id": "wardrobe-1"},
+                        {"id": "wardrobe-2"},
+                        {"id": "wardrobe-3"},
+                    ])
+                    + "\n```"
+                ),
+            },
+        ]
+
+        self.assertTrue(
+            ai_worker.is_recommendation_count_correction(prompt)
+        )
+        self.assertEqual(
+            ai_worker.extract_requested_recommendation_count(prompt),
+            5,
+        )
+
+        with patch.object(ai_worker, "call_hermes_cli") as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [],
+                "recommendation-count-correction-test",
+                history,
+                catalog_snapshot=catalog,
+            )
+
+        hermes.assert_not_called()
+
+        block = re.search(
+            r"```json_product_recommendations\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block)
+        records = json.loads(block.group(1))
+
+        self.assertEqual(len(records), 5)
+        self.assertEqual(
+            [record["id"] for record in records],
+            [f"wardrobe-{index}" for index in range(1, 6)],
+        )
+        self.assertTrue(all(record["stock"] > 0 for record in records))
+        self.assertTrue(all(record["image_url"] for record in records))
+        self.assertNotIn("kitchen-unrelated", block.group(1))
+
+    def test_recommendation_count_correction_reports_available_eligible_count(self):
+        prompt = "Saya minta 5 kenapa anda hanya memberikan 3"
+        previous_prompt = "Rekomendasi 5 lemari"
+
+        catalog = [
+            {
+                "id": f"wardrobe-{index}",
+                "name": f"Lemari Aluminium {index} Pintu",
+                "category": "Furniture",
+                "subcategory": "Lemari",
+                "price": 1000000 + index * 100000,
+                "discount": 0,
+                "stock": 2,
+                "unit": "Pcs",
+                "image_url": f"https://res.cloudinary.com/test/wardrobe-{index}.jpg",
+            }
+            for index in range(1, 5)
+        ]
+
+        catalog.extend([
+            {
+                "id": "wardrobe-zero-stock",
+                "name": "Lemari Aluminium Stok Kosong",
+                "category": "Furniture",
+                "subcategory": "Lemari",
+                "price": 1800000,
+                "discount": 0,
+                "stock": 0,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/zero.jpg",
+            },
+            {
+                "id": "wardrobe-no-image",
+                "name": "Lemari Aluminium Tanpa Foto",
+                "category": "Furniture",
+                "subcategory": "Lemari",
+                "price": 1900000,
+                "discount": 0,
+                "stock": 2,
+                "unit": "Pcs",
+            },
+        ])
+
+        history = [
+            {"role": "user", "content": previous_prompt},
+            {
+                "role": "assistant",
+                "content": (
+                    "Berikut rekomendasi lemari:\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps([
+                        {"id": "wardrobe-1"},
+                        {"id": "wardrobe-2"},
+                        {"id": "wardrobe-3"},
+                    ])
+                    + "\n```"
+                ),
+            },
+        ]
+
+        response = ai_worker.generate_ai_response(
+            prompt,
+            prompt,
+            [],
+            "recommendation-count-available-test",
+            history,
+            catalog_snapshot=catalog,
+        )
+
+        block = re.search(
+            r"```json_product_recommendations\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block)
+        records = json.loads(block.group(1))
+
+        self.assertEqual(len(records), 4)
+        self.assertIn("empat pilihan", response.lower())
+        self.assertNotIn("lima pilihan", response.lower())
+        self.assertNotIn("wardrobe-zero-stock", block.group(1))
+        self.assertNotIn("wardrobe-no-image", block.group(1))
+
+
+    def test_recommendation_count_correction_without_history_asks_context(self):
+        prompt = "Saya minta 5 kenapa anda hanya memberikan 3"
+
+        with patch.object(ai_worker, "call_hermes_cli") as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [],
+                "recommendation-count-no-history-test",
+                [],
+                catalog_snapshot=[],
+            )
+
+        hermes.assert_not_called()
+        self.assertIn("jenis produk", response.lower())
+
+
+    def test_previous_recommendation_price_followup_uses_exact_catalog_ids(self):
+        prompt = "Berikan informasi harga dari produk rekomendasi anda"
+
+        catalog = [
+            {
+                "id": "recommended-1",
+                "name": "Lemari Pajang 4 Pintu",
+                "price": 4500000,
+                "discount": 0,
+                "stock": 1,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/one.jpg",
+            },
+            {
+                "id": "recommended-2",
+                "name": "Lemari Dapur 3 Pintu",
+                "price": 2100000,
+                "discount": 100000,
+                "stock": 0,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/two.jpg",
+            },
+            {
+                "id": "unrelated-product",
+                "name": "Meja Kompor Aluminium",
+                "price": 900000,
+                "discount": 0,
+                "stock": 3,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/other.jpg",
+            },
+        ]
+
+        history = [
+            {
+                "role": "user",
+                "content": "Rekomendasi dua lemari",
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "Rekomendasi sebelumnya:\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps([
+                        {"id": "recommended-1"},
+                        {"id": "recommended-2"},
+                    ])
+                    + "\n```"
+                ),
+            },
+        ]
+
+        with patch.object(ai_worker, "call_hermes_cli") as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [],
+                "previous-recommendation-price-test",
+                history,
+                catalog_snapshot=catalog,
+            )
+
+        hermes.assert_not_called()
+        self.assertIn("Lemari Pajang 4 Pintu", response)
+        self.assertIn("Lemari Dapur 3 Pintu", response)
+        self.assertIn("stok tercatat 0", response)
+        self.assertNotIn("Meja Kompor Aluminium", response)
+
+        block = re.search(
+            r"```json_product_catalog\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block)
+        records = json.loads(block.group(1))
+        self.assertEqual(
+            [record["id"] for record in records],
+            ["recommended-1", "recommended-2"],
+        )
+
+    def test_five_requested_recommendations_produce_five_cards(self):
+        prompt = "Rekomendasi 5 lemari"
+        products = [
+            {
+                "id": f"wardrobe-{index}",
+                "name": f"Lemari Aluminium {index} Pintu",
+                "subcategory": "Lemari",
+                "price": 1000000 + index * 100000,
+                "discount": 0,
+                "stock": 2,
+                "unit": "Pcs",
+                "image_url": (
+                    f"https://res.cloudinary.com/test/wardrobe-{index}.jpg"
+                ),
+            }
+            for index in range(1, 6)
+        ]
+
+        hermes_response = (
+            "Saya memilih produk yang paling relevan.\n"
+            "```json_product_recommendations\n"
+            + json.dumps([{"id": "wardrobe-1"}])
+            + "\n```"
+        )
+
+        with patch.object(
+            ai_worker,
+            "call_hermes_cli",
+            return_value=hermes_response,
+        ):
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [(item, 10) for item in products],
+                "five-recommendation-test",
+                [],
+            )
+
+        block = re.search(
+            r"```json_product_recommendations\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block)
+        records = json.loads(block.group(1))
+
+        self.assertEqual(len(records), 5)
+        self.assertEqual(
+            [record["id"] for record in records],
+            [f"wardrobe-{index}" for index in range(1, 6)],
+        )
+        self.assertTrue(all(record["stock"] > 0 for record in records))
+        self.assertTrue(all(record["image_url"] for record in records))
+        self.assertIn("lima pilihan", response.lower())
+
+    def test_general_recommendation_still_defaults_to_three_cards(self):
+        prompt = "Rekomendasi lemari"
+        products = [
+            {
+                "id": f"default-wardrobe-{index}",
+                "name": f"Lemari Aluminium {index} Pintu",
+                "subcategory": "Lemari",
+                "price": 1000000 + index * 100000,
+                "discount": 0,
+                "stock": 2,
+                "unit": "Pcs",
+                "image_url": (
+                    f"https://res.cloudinary.com/test/default-{index}.jpg"
+                ),
+            }
+            for index in range(1, 6)
+        ]
+
+        hermes_response = (
+            "Saya memilih produk yang paling relevan.\n"
+            "```json_product_recommendations\n"
+            + json.dumps([{"id": "default-wardrobe-1"}])
+            + "\n```"
+        )
+
+        with patch.object(
+            ai_worker,
+            "call_hermes_cli",
+            return_value=hermes_response,
+        ):
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [(item, 10) for item in products],
+                "default-three-recommendation-test",
+                [],
+            )
+
+        block = re.search(
+            r"```json_product_recommendations\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block)
+        records = json.loads(block.group(1))
+        self.assertEqual(len(records), 3)
 
     def test_catalog_numeric_values_are_safe(self):
         self.assertEqual(ai_worker.catalog_int_value("3000000.50"), 3000000)
