@@ -735,3 +735,449 @@ class AssistantIntelligenceTests(unittest.TestCase):
                 "Tampilkan seluruh produk kitchen set."
             )
         )
+
+
+
+class AssistantDesignIntegrityRegressionTests(unittest.TestCase):
+    def setUp(self):
+        self.state = {
+            "version": 1,
+            "category": "kitchen_set",
+            "shape": "L",
+            "dimensions": {
+                "length": 240, "width": 180, "depth": 60,
+                "height": 85, "unit": "cm"
+            },
+            "material": {"frame": "aluminium", "panel": "ACP putih"},
+            "color": "putih",
+            "requirements": ["area kompor", "area sink"],
+            "visualization": {
+                "status": "ready",
+                "imageUrl": "https://example.com/design-v1.png",
+                "designVersion": 1,
+                "visualizationHistory": [],
+            },
+        }
+
+    def test_custom_design_price_bypasses_catalog(self):
+        prompt = (
+            "Berapa harga kitchen set salumunium berbentuk L "
+            "dengan ukuran tersebut?"
+        )
+        products = [
+            ({"id": "p1", "name": "Kitchen Set 5 pintu", "price": 0, "stock": 0}, 10),
+            ({"id": "p2", "name": "Kitchen Set 6 pintu", "price": 0, "stock": 0}, 9),
+        ]
+
+        with patch.object(
+            ai_worker, "catalog_fact_response",
+            side_effect=AssertionError("custom quote must bypass catalog"),
+        ), patch.object(
+            ai_worker, "call_hermes_cli",
+            side_effect=AssertionError("custom quote must not call Hermes"),
+        ):
+            response = ai_worker.generate_ai_response(
+                prompt, "catalog context", products,
+                "test-custom-price", [], self.state
+            )
+
+        self.assertIn("harga final perlu dihitung", response.lower())
+        self.assertIn("admin agm", response.lower())
+        self.assertNotIn("Rp 0", response)
+        self.assertNotIn("json_product_catalog", response)
+        self.assertNotIn("json_product_recommendations", response)
+
+    def test_named_catalog_variant_keeps_catalog_price_route(self):
+        prompt = "Berapa harga Kitchen Set 5 pintu yang tercatat di katalog?"
+        self.assertFalse(
+            ai_worker.is_active_design_price_query(prompt, self.state)
+        )
+
+    def test_zero_catalog_price_is_not_rendered_as_rp_zero(self):
+        item = {
+            "id": "zero-price-test",
+            "name": "Kitchen Set 5 pintu",
+            "price": 0,
+            "discount": 0,
+            "stock": 0,
+            "unit": "Pcs",
+            "image_url": "https://example.com/kitchen.jpg",
+        }
+        response = ai_worker.catalog_fact_response(
+            "Berapa harga Kitchen Set 5 pintu yang tercatat di katalog?",
+            [item],
+        )
+
+        self.assertNotIn("Rp 0", response)
+        self.assertIn("harga belum tercatat", response.lower())
+        self.assertIn("stok tercatat 0", response)
+
+        block = re.search(
+            r"```json_product_catalog\s*(.*?)```", response, re.DOTALL
+        )
+        self.assertIsNotNone(block)
+        records = json.loads(block.group(1))
+        self.assertEqual(len(records), 1)
+        self.assertIsNone(records[0]["price"])
+        self.assertIsNone(records[0]["final_price"])
+
+    def test_color_revision_preserves_unrequested_fields(self):
+        prompt = (
+            "Ubah warna panel ACP menjadi hitam. "
+            "Pertahankan seluruh ukuran, material rangka aluminium, "
+            "bentuk L, serta fitur kompor dan sink."
+        )
+        candidate = {
+            "category": "other",
+            "shape": "U",
+            "dimensions": {
+                "length": 240, "width": 180, "depth": 60,
+                "height": 80, "unit": "cm"
+            },
+            "material": {"frame": "stainless", "panel": "ACP hitam"},
+            "color": "hitam",
+            "requirements": ["area kompor"],
+        }
+
+        merged = ai_worker.merge_design_state_with_user_intent(
+            self.state, candidate, prompt
+        )
+
+        self.assertEqual(merged["category"], "kitchen_set")
+        self.assertEqual(merged["shape"], "L")
+        self.assertEqual(merged["dimensions"]["length"], 240)
+        self.assertEqual(merged["dimensions"]["width"], 180)
+        self.assertEqual(merged["dimensions"]["depth"], 60)
+        self.assertEqual(merged["dimensions"]["height"], 85)
+        self.assertEqual(merged["material"]["frame"], "aluminium")
+        self.assertEqual(merged["material"]["panel"], "ACP hitam")
+        self.assertEqual(merged["color"], "hitam")
+        self.assertEqual(
+            merged["requirements"], ["area kompor", "area sink"]
+        )
+
+    def test_explicit_height_change_uses_customer_number(self):
+        prompt = (
+            "Ubah tinggi meja menjadi 90 cm. "
+            "Pertahankan sisi A, sisi B, dan kedalaman."
+        )
+        candidate = {
+            "dimensions": {
+                "length": 999, "width": 999, "depth": 999,
+                "height": 80, "unit": "cm"
+            }
+        }
+        merged = ai_worker.merge_design_state_with_user_intent(
+            self.state, candidate, prompt
+        )
+
+        self.assertEqual(merged["dimensions"]["height"], 90)
+        self.assertEqual(merged["dimensions"]["length"], 240)
+        self.assertEqual(merged["dimensions"]["width"], 180)
+        self.assertEqual(merged["dimensions"]["depth"], 60)
+
+    def test_design_summary_comes_from_snapshot_without_mutation(self):
+        prompt = (
+            "Saya ingin mengubah desain sebelumnya, biarkan kamu "
+            "menyebut kembali ukuran dan material desain saya?"
+        )
+        self.assertTrue(ai_worker.is_design_state_summary_query(prompt))
+
+        before = json.dumps(self.state, sort_keys=True)
+        with patch.object(
+            ai_worker, "call_hermes_cli",
+            side_effect=AssertionError("summary must not call Hermes"),
+        ), patch.object(
+            ai_worker, "catalog_fact_response",
+            side_effect=AssertionError("summary must not query catalog"),
+        ), patch.object(
+            ai_worker, "catalog_listing_response",
+            side_effect=AssertionError("summary must not list catalog"),
+        ):
+            response = ai_worker.generate_ai_response(
+                prompt, "state context", [], "test-summary", [], self.state
+            )
+
+        for expected in (
+            "Bentuk: L", "Sisi A: 240 cm", "Sisi B: 180 cm",
+            "Kedalaman: 60 cm", "Tinggi Meja: 85 cm",
+            "Rangka: aluminium", "Panel: ACP putih",
+            "area kompor", "area sink",
+        ):
+            self.assertIn(expected, response)
+
+        self.assertEqual(json.dumps(self.state, sort_keys=True), before)
+        self.assertNotIn("json_design_state", response)
+
+    def test_summary_without_state_does_not_invent_dimensions(self):
+        prompt = "Sebutkan kembali ukuran dan material desain saya."
+        with patch.object(
+            ai_worker, "call_hermes_cli",
+            side_effect=AssertionError("missing state must not call Hermes"),
+        ):
+            response = ai_worker.generate_ai_response(
+                prompt, "no state", [], "test-summary-missing", [], None
+            )
+
+        self.assertIn("belum menemukan draf desain aktif", response.lower())
+        self.assertNotIn("240 cm", response)
+        self.assertNotIn("85 cm", response)
+
+    def test_state_version_comparison_ignores_visualization_only(self):
+        same = dict(self.state)
+        same["visualization"] = {"status": "stale"}
+        self.assertFalse(
+            ai_worker.design_state_core_changed(self.state, same)
+        )
+
+        changed = dict(self.state)
+        changed["color"] = "hitam"
+        self.assertTrue(
+            ai_worker.design_state_core_changed(self.state, changed)
+        )
+
+
+
+class AssistantDesignIntegrityEdgeCaseTests(unittest.TestCase):
+    def setUp(self):
+        self.state = {
+            "version": 1,
+            "category": "kitchen_set",
+            "shape": "L",
+            "dimensions": {
+                "length": 240, "width": 180,
+                "depth": 60, "height": 85, "unit": "cm"
+            },
+            "material": {
+                "frame": "aluminium lama",
+                "panel": "ACP putih"
+            },
+            "requirements": ["area kompor", "area sink"],
+        }
+
+    def test_changing_frame_does_not_change_panel(self):
+        candidate = {
+            "material": {
+                "frame": "aluminium hitam",
+                "panel": "ACP hitam"
+            }
+        }
+        merged = ai_worker.merge_design_state_with_user_intent(
+            self.state,
+            candidate,
+            "Ubah material rangka menjadi aluminium hitam."
+        )
+        self.assertEqual(merged["material"]["frame"], "aluminium hitam")
+        self.assertEqual(merged["material"]["panel"], "ACP putih")
+
+    def test_negated_panel_color_survives_positive_frame_color_change(self):
+        candidate = {
+            "material": {
+                "frame": "aluminium hitam",
+                "panel": "ACP hitam"
+            }
+        }
+        merged = ai_worker.merge_design_state_with_user_intent(
+            self.state,
+            candidate,
+            "Jangan ubah warna panel ACP, tetapi ubah warna rangka menjadi hitam."
+        )
+        self.assertEqual(merged["material"]["frame"], "aluminium hitam")
+        self.assertEqual(merged["material"]["panel"], "ACP putih")
+
+    def test_generic_kitchen_price_is_not_assumed_custom_quote(self):
+        self.assertFalse(
+            ai_worker.is_active_design_price_query(
+                "Berapa harga kitchen set?", self.state
+            )
+        )
+
+    def test_explicit_active_design_price_still_routes_to_admin(self):
+        self.assertTrue(
+            ai_worker.is_active_design_price_query(
+                "Berapa harga kitchen set salumunium berbentuk L "
+                "dengan ukuran tersebut?",
+                self.state,
+            )
+        )
+
+    def test_valid_base_price_with_full_discount_is_not_unpriced(self):
+        response = ai_worker.catalog_fact_response(
+            "Berapa harga lemari?",
+            [{
+                "id": "full-discount-test",
+                "name": "Lemari Test",
+                "price": 1000000,
+                "discount": 1000000,
+                "stock": 1,
+                "unit": "Pcs",
+            }],
+        )
+        first_line = response.splitlines()[0]
+        self.assertIn("harga dasar katalog Rp 1.000.000", first_line)
+        self.assertIn("diskon tercatat Rp 1.000.000", first_line)
+        self.assertNotIn("harga belum tercatat", first_line.lower())
+        self.assertNotIn("Rp 0", first_line)
+
+
+
+class AssistantDesignNegationRegressionTests(unittest.TestCase):
+    def test_do_not_change_preserves_frame_and_height(self):
+        previous = {
+            "version": 1,
+            "category": "kitchen_set",
+            "shape": "L",
+            "dimensions": {
+                "length": 240, "width": 180,
+                "depth": 60, "height": 85, "unit": "cm"
+            },
+            "material": {
+                "frame": "aluminium",
+                "panel": "ACP putih"
+            },
+            "requirements": ["area kompor", "area sink"]
+        }
+        candidate = {
+            "material": {
+                "frame": "stainless",
+                "panel": "ACP hitam"
+            },
+            "dimensions": {
+                "length": 240, "width": 180,
+                "depth": 60, "height": 80, "unit": "cm"
+            },
+            "color": "hitam"
+        }
+        prompt = (
+            "Ubah warna panel ACP menjadi hitam. "
+            "Jangan ubah material rangka aluminium atau tinggi meja."
+        )
+
+        merged = ai_worker.merge_design_state_with_user_intent(
+            previous, candidate, prompt
+        )
+
+        self.assertEqual(merged["material"]["panel"], "ACP hitam")
+        self.assertEqual(merged["material"]["frame"], "aluminium")
+        self.assertEqual(merged["dimensions"]["height"], 85)
+        self.assertEqual(merged["dimensions"]["length"], 240)
+        self.assertEqual(
+            merged["requirements"], ["area kompor", "area sink"]
+        )
+
+    def test_negated_dimension_is_not_authorized(self):
+        prompt = "Jangan ubah tinggi meja menjadi 80 cm."
+        self.assertIsNone(
+            ai_worker._design_field_action(
+                prompt, ai_worker._dimension_patterns("height")
+            )
+        )
+
+
+
+class AssistantDesignConjunctionGuardTests(unittest.TestCase):
+    def setUp(self):
+        self.previous = {
+            "version": 1,
+            "category": "kitchen_set",
+            "shape": "L",
+            "dimensions": {
+                "length": 240, "width": 180,
+                "depth": 60, "height": 85, "unit": "cm"
+            },
+            "material": {
+                "frame": "aluminium",
+                "panel": "ACP putih"
+            },
+            "requirements": ["area kompor", "area sink"]
+        }
+        self.candidate = {
+            "material": {
+                "frame": "stainless",
+                "panel": "ACP hitam"
+            },
+            "dimensions": {
+                "length": 240, "width": 180,
+                "depth": 60, "height": 80, "unit": "cm"
+            },
+            "color": "hitam"
+        }
+
+    def test_conjoined_jangan_clause_preserves_protected_fields(self):
+        prompt = (
+            "Ubah warna panel ACP menjadi hitam "
+            "dan jangan ubah material rangka atau tinggi meja."
+        )
+        merged = ai_worker.merge_design_state_with_user_intent(
+            self.previous, self.candidate, prompt
+        )
+        self.assertEqual(merged["color"], "hitam")
+        self.assertEqual(merged["material"]["panel"], "ACP hitam")
+        self.assertEqual(merged["material"]["frame"], "aluminium")
+        self.assertEqual(merged["dimensions"]["height"], 85)
+
+    def test_conjoined_pertahankan_clause_preserves_protected_fields(self):
+        prompt = (
+            "Ubah warna panel ACP menjadi hitam "
+            "dan pertahankan material rangka serta tinggi meja."
+        )
+        merged = ai_worker.merge_design_state_with_user_intent(
+            self.previous, self.candidate, prompt
+        )
+        self.assertEqual(merged["color"], "hitam")
+        self.assertEqual(merged["material"]["frame"], "aluminium")
+        self.assertEqual(merged["dimensions"]["height"], 85)
+
+
+
+class AssistantDesignCompoundClauseGuardTests(unittest.TestCase):
+    def setUp(self):
+        self.previous = {
+            "version": 1,
+            "category": "kitchen_set",
+            "shape": "L",
+            "dimensions": {
+                "length": 240, "width": 180,
+                "depth": 60, "height": 85, "unit": "cm"
+            },
+            "material": {
+                "frame": "aluminium",
+                "panel": "ACP putih"
+            },
+            "requirements": ["area kompor", "area sink"]
+        }
+        self.candidate = {
+            "material": {
+                "frame": "stainless",
+                "panel": "ACP hitam"
+            },
+            "dimensions": {
+                "length": 240, "width": 180,
+                "depth": 60, "height": 80, "unit": "cm"
+            },
+            "color": "hitam"
+        }
+
+    def test_negated_height_survives_following_positive_color_change(self):
+        prompt = (
+            "Jangan ubah tinggi meja menjadi 80 cm "
+            "tetapi ubah warna panel ACP menjadi hitam."
+        )
+        merged = ai_worker.merge_design_state_with_user_intent(
+            self.previous, self.candidate, prompt
+        )
+        self.assertEqual(merged["dimensions"]["height"], 85)
+        self.assertEqual(merged["color"], "hitam")
+        self.assertEqual(merged["material"]["frame"], "aluminium")
+        self.assertEqual(merged["material"]["panel"], "ACP hitam")
+
+    def test_negated_frame_survives_following_positive_panel_change(self):
+        prompt = (
+            "Jangan ubah material rangka "
+            "tapi ganti warna panel ACP menjadi hitam."
+        )
+        merged = ai_worker.merge_design_state_with_user_intent(
+            self.previous, self.candidate, prompt
+        )
+        self.assertEqual(merged["material"]["frame"], "aluminium")
+        self.assertEqual(merged["material"]["panel"], "ACP hitam")
