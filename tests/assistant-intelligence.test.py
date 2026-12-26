@@ -1,5 +1,7 @@
 import os
 import unittest
+import re
+import json
 from unittest.mock import patch
 os.environ.setdefault('SUPABASE_URL', 'https://example.supabase.co')
 os.environ.setdefault('SUPABASE_WORKER_KEY', 'test-key')
@@ -75,6 +77,12 @@ class AssistantIntelligenceTests(unittest.TestCase):
                 "subcategory": "Meja",
                 "description": "Bahan kayu",
             },
+            {
+                "id": "m6",
+                "name": "Meja kompor kombinasi ACP kaca aluminium",
+                "subcategory": "Meja kompor",
+                "description": "Bahan aluminium, kaca, dan ACP",
+            },
         ]
 
         self.assertTrue(ai_worker.is_material_comparison_query(prompt))
@@ -93,22 +101,148 @@ class AssistantIntelligenceTests(unittest.TestCase):
         self.assertIn("**ACP:**", response)
         self.assertIn("**Kaca:**", response)
         self.assertIn("**Aluminium:**", response)
-        self.assertIn("Etalase 1 meter", response)
-        self.assertIn("Lemari pajang 4 pt ACP", response)
+        self.assertIn("Meja kompor kombinasi ACP kaca aluminium", response)
+        self.assertNotIn("Etalase 1 meter", response)
+        self.assertNotIn("Lemari pajang 4 pt ACP", response)
         self.assertIn("panel/penutup", response)
         self.assertIn("bidang bening atau riben", response)
         self.assertIn("profil/rangka", response)
         self.assertIn("Contoh kombinasi material", response)
-        self.assertIn("ACP, Aluminium, PVC", response)
+        self.assertIn("ACP, Kaca, Aluminium", response)
+        self.assertNotIn("PVC", response)
         self.assertIn("bukan rincian konstruksi", response.lower())
-        self.assertEqual(response.count("Etalase 1 meter"), 1)
-        self.assertEqual(response.count("Lemari pajang 4 pt ACP"), 1)
+        self.assertEqual(
+            response.count("Meja kompor kombinasi ACP kaca aluminium"), 1
+        )
+        self.assertNotIn("Etalase 1 meter", response)
+        self.assertNotIn("Lemari pajang 4 pt ACP", response)
         self.assertNotIn("Lemari kaca premium", response)
         self.assertNotIn("Meja kayu solid", response)
         self.assertNotIn("json_product_catalog", response)
         self.assertNotIn("json_product_recommendations", response)
         self.assertNotIn("tahan air", response.lower())
         self.assertNotIn("anti rayap", response.lower())
+
+    def test_material_combination_candidate_pool_keeps_full_catalog_for_followup(self):
+        catalog = [
+            {"id": "acp-kaca-aluminium", "name": "Meja kompor kombinasi"},
+            {"id": "acp-pvc", "name": "Bopet TV PVC"},
+            {"id": "kaca-only", "name": "Etalase kaca"},
+        ]
+
+        candidates = ai_worker.build_material_combination_candidate_pool(catalog)
+
+        self.assertEqual([item for item, _score in candidates], catalog)
+        self.assertEqual([score for _item, score in candidates], [0, 0, 0])
+
+    def test_material_combination_followup_uses_history_and_caps_to_three(self):
+        prompt = "Ada contoh produk AGM yang menggunakan kombinasi bahan tersebut?"
+        history = [
+            {
+                "role": "user",
+                "content": "Apa perbedaan bahan ACP, kaca, dan aluminium?",
+            },
+            {
+                "role": "assistant",
+                "content": "Saya sudah menjelaskan fungsi ACP, kaca, dan aluminium.",
+            },
+        ]
+
+        products = [
+            {
+                "id": "combo-1",
+                "name": "Meja kompor U box lantai dinding ACP",
+                "description": "Bahan alumunium, kaca dan ACP",
+                "stock": 3,
+                "image_url": "https://res.cloudinary.com/test/combo-1.jpg",
+            },
+            {
+                "id": "combo-2",
+                "name": "Meja kompor L ACP stiker",
+                "description": "Bahan alumunium, ACP dan kaca stiker",
+                "stock": 2,
+                "image_url": "https://res.cloudinary.com/test/combo-2.jpg",
+            },
+            {
+                "id": "combo-3",
+                "name": "Lemari sudut",
+                "description": "Bahan aluminium kaca ACP",
+                "stock": 1,
+                "images": ["https://res.cloudinary.com/test/combo-3.jpg"],
+            },
+            {
+                "id": "not-combo",
+                "name": "Bopet TV PVC",
+                "description": "Bahan aluminium ACP dan PVC",
+                "stock": 5,
+                "image_url": "https://res.cloudinary.com/test/not-combo.jpg",
+            },
+            {
+                "id": "not-combo-2",
+                "name": "Lemari dapur 3 pintu",
+                "description": "Bahan aluminium",
+                "stock": 5,
+                "image_url": "https://res.cloudinary.com/test/not-combo-2.jpg",
+            },
+            {
+                "id": "combo-4",
+                "name": "Meja TV sekat",
+                "description": "Bahan aluminium kaca dan ACP",
+                "stock": 5,
+                "image_url": "https://res.cloudinary.com/test/combo-4.jpg",
+            },
+        ]
+
+        response = ai_worker.generate_ai_response(
+            prompt,
+            prompt,
+            [(item, 100 - index) for index, item in enumerate(products)],
+            "material-combination-followup-test",
+            history,
+        )
+
+        self.assertIn("Ada. Berikut contoh produk AGM", response)
+        self.assertIn("mencantumkan seluruh material yang Anda tanyakan", response)
+        self.assertIn("Meja kompor U box lantai dinding ACP", response)
+        self.assertIn("Meja kompor L ACP stiker", response)
+        self.assertIn("Lemari sudut", response)
+        self.assertNotIn("Bopet TV PVC", response)
+        self.assertNotIn("Lemari dapur 3 pintu", response)
+        self.assertNotIn("Meja TV sekat", response)
+
+        block = re.search(
+            r"```json_product_recommendations\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block)
+
+        records = json.loads(block.group(1))
+        self.assertEqual(len(records), 3)
+        self.assertEqual(
+            [record["id"] for record in records],
+            ["combo-1", "combo-2", "combo-3"],
+        )
+        self.assertEqual(
+            len({record["id"] for record in records}),
+            len(records),
+        )
+
+    def test_material_combination_followup_without_context_asks_clarification(self):
+        prompt = "Ada contoh produk dengan kombinasi bahan tersebut?"
+
+        with patch.object(ai_worker, "call_hermes_cli") as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [],
+                "material-combination-no-context-test",
+                [],
+            )
+
+        self.assertIn("Material apa saja", response)
+        self.assertNotIn("json_product_recommendations", response)
+        hermes.assert_not_called()
 
     def test_material_comparison_requires_multiple_materials(self):
         self.assertTrue(
@@ -270,3 +404,334 @@ class AssistantIntelligenceTests(unittest.TestCase):
                 self.assertIn("Saya bantu pilihkan produk", normalized)
                 self.assertNotIn("json_product_recommendations", normalized)
                 self.assertNotIn("abc-123", normalized)
+
+    def test_laya_advisory_includes_confident_intent_and_handoff(self):
+        result = {
+            "status": "ok",
+            "model": "convaiinnovations/laya-multilingual",
+            "latency_ms": 1500,
+            "fields": {
+                "business_intent": {
+                    "valid": True,
+                    "prediction": "custom_order",
+                    "confidence": 0.9421,
+                },
+                "requests_human": {
+                    "valid": True,
+                    "prediction": True,
+                    "probability_true": 0.9191,
+                    "confidence": 0.9191,
+                },
+                "domain": {
+                    "valid": True,
+                    "prediction": "out_of_scope",
+                    "confidence": 0.99,
+                },
+                "needs_clarification": {
+                    "valid": True,
+                    "prediction": True,
+                    "confidence": 0.99,
+                },
+            },
+        }
+        with patch.object(
+            ai_worker, "request_laya_classification", return_value=result
+        ):
+            context = ai_worker.build_laya_advisory_context(
+                "Saya ingin pesan kitchen set custom."
+            )
+
+        self.assertIn("custom_order", context)
+        self.assertIn("berbicara dengan admin atau CS", context)
+        self.assertNotIn("out_of_scope", context)
+        self.assertNotIn("needs_clarification", context)
+
+    def test_laya_advisory_ignores_low_confidence_predictions(self):
+        result = {
+            "status": "ok",
+            "model": "convaiinnovations/laya-multilingual",
+            "latency_ms": 1500,
+            "fields": {
+                "business_intent": {
+                    "valid": True,
+                    "prediction": "store_info",
+                    "confidence": 0.2595,
+                },
+                "requests_human": {
+                    "valid": True,
+                    "prediction": False,
+                    "probability_true": 0.01,
+                    "confidence": 0.99,
+                },
+            },
+        }
+        with patch.object(
+            ai_worker, "request_laya_classification", return_value=result
+        ):
+            context = ai_worker.build_laya_advisory_context(
+                "Di mana alamat Toko AGM 2?"
+            )
+
+        self.assertEqual(context, "")
+
+    def test_laya_advisory_falls_back_when_classifier_unavailable(self):
+        with patch.object(
+            ai_worker, "request_laya_classification", return_value=None
+        ):
+            context = ai_worker.build_laya_advisory_context(
+                "Saya mencari lemari."
+            )
+
+        self.assertEqual(context, "")
+
+    def test_laya_context_is_injected_into_hermes_prompt(self):
+        result = {
+            "status": "ok",
+            "model": "convaiinnovations/laya-multilingual",
+            "latency_ms": 1500,
+            "fields": {
+                "business_intent": {
+                    "valid": True,
+                    "prediction": "custom_order",
+                    "confidence": 0.9421,
+                },
+                "requests_human": {
+                    "valid": True,
+                    "prediction": False,
+                    "probability_true": 0.01,
+                    "confidence": 0.99,
+                },
+            },
+        }
+        prompt = "Saya ingin pesan kitchen set custom."
+
+        with patch.object(
+            ai_worker, "request_laya_classification", return_value=result
+        ), patch.object(
+            ai_worker, "call_hermes_cli", return_value="MOCK_HERMES_RESPONSE"
+        ) as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt, "BASE_PROMPT", [], "laya-regression-test", []
+            )
+
+        self.assertEqual(response, "MOCK_HERMES_RESPONSE")
+        hermes.assert_called_once()
+        hermes_prompt = hermes.call_args.args[0]
+        self.assertIn("KLASIFIKASI LAYA", hermes_prompt)
+        self.assertIn("custom_order", hermes_prompt)
+
+    def test_design_state_extractor_accepts_fenced_and_plain_type_alias(self):
+        newline = chr(10)
+        fence = chr(96) * 3
+        payload = json.dumps({
+            "type": "kitchen_set",
+            "shape": "L",
+            "dimensions": {
+                "length": None,
+                "width": None,
+                "unit": "cm",
+            },
+        })
+
+        plain = (
+            "Berikut draf desain."
+            + newline
+            + "json_design_state"
+            + newline
+            + payload
+            + newline
+        )
+
+        parsed, span = ai_worker.extract_json_design_state_block(plain)
+
+        self.assertIsInstance(parsed, dict)
+        self.assertEqual(parsed.get("category"), "kitchen_set")
+        self.assertNotIn("type", parsed)
+        self.assertIsNotNone(span)
+        self.assertTrue(plain[span[0]:span[1]].startswith("json_design_state"))
+
+        fenced = (
+            "Draf desain."
+            + newline
+            + fence + "json_design_state"
+            + newline
+            + payload
+            + newline
+            + fence
+        )
+
+        fenced_parsed, fenced_span = (
+            ai_worker.extract_json_design_state_block(fenced)
+        )
+
+        self.assertEqual(fenced_parsed.get("category"), "kitchen_set")
+        self.assertNotIn("type", fenced_parsed)
+        self.assertIsNotNone(fenced_span)
+        self.assertTrue(
+            fenced[fenced_span[0]:fenced_span[1]].startswith(
+                fence + "json_design_state"
+            )
+        )
+
+    def test_design_followup_without_state_requests_context_before_catalog(self):
+        from unittest.mock import patch
+
+        prompt = (
+            "Ubah warna panel ACP menjadi hitam. Pertahankan bentuk L "
+            "dan seluruh dimensi sebelumnya. Jangan mengubah material rangka aluminium."
+        )
+
+        self.assertTrue(
+            ai_worker.is_design_state_modification_without_state(prompt)
+        )
+        self.assertFalse(
+            ai_worker.is_design_state_modification_without_state(
+                "Tampilkan seluruh produk kitchen set yang tersedia."
+            )
+        )
+
+        with patch.object(ai_worker, "call_hermes_cli") as hermes_mock:
+            response = ai_worker.generate_ai_response(
+                user_prompt=prompt,
+                full_prompt="catalog context",
+                matched_catalog_items=[],
+                conversation_id="test-cross-chat-design",
+                session_history=[],
+                active_design_state=None,
+            )
+
+        self.assertIn("draf desain sebelumnya", response.lower())
+        hermes_mock.assert_not_called()
+
+    def test_active_design_followup_detects_modification_not_catalog_listing(self):
+        state = {
+            "version": 1,
+            "category": "kitchen_set",
+            "shape": "L",
+            "dimensions": {"length": 240, "width": 180, "unit": "cm"},
+        }
+
+        self.assertTrue(
+            ai_worker.is_design_state_followup(
+                "Ubah warna panel ACP menjadi hitam. Pertahankan seluruh dimensi.",
+                state,
+            )
+        )
+        self.assertFalse(
+            ai_worker.is_design_state_followup(
+                "Ubah warna panel ACP menjadi hitam.",
+                None,
+            )
+        )
+        self.assertFalse(
+            ai_worker.is_design_state_followup(
+                "Tampilkan daftar produk kitchen set yang tersedia.",
+                state,
+            )
+        )
+
+    def test_new_custom_design_creation_bypasses_catalog_shortcuts(self):
+        from unittest.mock import patch
+
+        prompt = (
+            "Saya ingin membuat draf kitchen set custom berbentuk L. "
+            "Panjang sisi A 240 cm, sisi B 180 cm, kedalaman 60 cm, "
+            "tinggi 85 cm. Material rangka aluminium dan panel ACP putih. "
+            "Pertahankan seluruh ukuran dan material yang saya tentukan. "
+            "Simpan spesifikasi ini sebagai state desain agar dapat saya revisi "
+            "pada percakapan berikutnya."
+        )
+
+        self.assertFalse(
+            ai_worker.is_design_state_modification_without_state(prompt)
+        )
+        self.assertTrue(
+            ai_worker.is_new_custom_design_request(prompt)
+        )
+
+        with patch.object(
+            ai_worker, "build_laya_advisory_context", return_value=""
+        ), patch.object(
+            ai_worker, "call_hermes_cli", return_value="HERMES_DESIGN_RESPONSE"
+        ) as hermes_mock:
+            response = ai_worker.generate_ai_response(
+                user_prompt=prompt,
+                full_prompt="catalog context",
+                matched_catalog_items=[],
+                conversation_id="test-new-custom-design",
+                session_history=[],
+                active_design_state=None,
+            )
+
+        self.assertEqual(response, "HERMES_DESIGN_RESPONSE")
+        hermes_mock.assert_called_once()
+
+    def test_active_design_followup_bypasses_catalog_shortcuts(self):
+        state = {
+            "version": 1,
+            "category": "kitchen_set",
+            "shape": "L",
+            "dimensions": {"length": 240, "width": 180, "depth": 60, "height": 85, "unit": "cm"},
+            "material": {"frame": "aluminium", "panel": "ACP putih"},
+            "requirements": ["area kompor", "area sink"],
+        }
+        prompt = (
+            "Ubah warna panel ACP menjadi hitam. "
+            "Pertahankan bentuk L dan seluruh dimensi sebelumnya. "
+            "Jangan mengubah material rangka aluminium. "
+            "Pertahankan area kompor dan sink."
+        )
+        base_prompt = (
+            "[CURRENT DESIGN STATE IN SESSION]\\n"
+            + json.dumps(state, ensure_ascii=False)
+            + "\\nPertanyaan/Instruksi Customer:\\n"
+            + prompt
+        )
+
+        with patch.object(
+            ai_worker, "request_laya_classification", return_value=None
+        ), patch.object(
+            ai_worker, "catalog_fact_response",
+            side_effect=AssertionError("catalog fact shortcut must be bypassed"),
+        ), patch.object(
+            ai_worker, "catalog_listing_response",
+            side_effect=AssertionError("catalog listing shortcut must be bypassed"),
+        ), patch.object(
+            ai_worker, "call_hermes_cli", return_value="DESIGN_UPDATED"
+        ) as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                base_prompt,
+                [({"name": "Produk ACP katalog", "stock": 5}, 10)],
+                "design-followup-test",
+                [],
+                active_design_state=state,
+            )
+
+        self.assertEqual(response, "DESIGN_UPDATED")
+        hermes.assert_called_once()
+        sent_prompt = hermes.call_args.args[0]
+        self.assertIn("[CURRENT DESIGN STATE IN SESSION]", sent_prompt)
+        self.assertIn('"category": "kitchen_set"', sent_prompt)
+
+    def test_catalog_listing_requires_catalog_object_after_universal_quantifier(self):
+        self.assertFalse(
+            ai_worker.is_catalog_listing_intent(
+                "Ubah warna panel ACP menjadi hitam. Pertahankan seluruh dimensi."
+            )
+        )
+        self.assertFalse(
+            ai_worker.is_catalog_listing_intent(
+                "Pertahankan semua ukuran kitchen set sebelumnya."
+            )
+        )
+        self.assertTrue(
+            ai_worker.is_catalog_listing_intent(
+                "Tampilkan daftar produk kitchen set yang tersedia."
+            )
+        )
+        self.assertTrue(
+            ai_worker.is_catalog_listing_intent(
+                "Tampilkan seluruh produk kitchen set."
+            )
+        )

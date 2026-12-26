@@ -164,23 +164,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // 3. Database Lookup & Workflow Transition Validation
-    let currentRecord: any = null;
-    try {
-      const { data: existing } = await supabase
-        .from('custom_design_requests')
-        .select('*')
-        .eq('id', requestId)
-        .maybeSingle();
-      if (existing) {
-        currentRecord = existing;
-      }
-    } catch (dbReadErr) {
-      console.warn('Optional Supabase read warning:', dbReadErr);
+    const normalizedRequestId = requestId.trim();
+
+    const { data: currentRecord, error: lookupError } = await supabase
+      .from('custom_design_requests')
+      .select('id, status, quoted_price, admin_response')
+      .eq('id', normalizedRequestId)
+      .maybeSingle();
+
+    if (lookupError) {
+      console.error('Supabase custom request lookup error:', lookupError.message);
+      return res.status(500).json({
+        success: false,
+        message: 'Gagal membaca pengajuan custom sebelum pembaruan.'
+      });
     }
 
-    if (currentRecord && status) {
+    if (!currentRecord) {
+      return res.status(404).json({
+        success: false,
+        message: 'Pengajuan custom tidak ditemukan. Muat ulang daftar pengajuan.'
+      });
+    }
+
+    if (status) {
       const currentStatus = (currentRecord.status || 'submitted').toLowerCase();
       const forbiddenNext = INVALID_TRANSITIONS[currentStatus] || [];
+
       if (forbiddenNext.includes(status)) {
         return res.status(409).json({
           success: false,
@@ -193,37 +203,40 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const updatePayload: Record<string, any> = {
       updated_at: new Date().toISOString()
     };
+
     if (status !== undefined) updatePayload.status = status;
-    if (quoted_price !== undefined && quoted_price !== null) updatePayload.quoted_price = Math.round(quoted_price);
-    if (admin_response !== undefined && admin_response !== null) updatePayload.admin_response = admin_response;
+    if (quoted_price !== undefined && quoted_price !== null) {
+      updatePayload.quoted_price = Math.round(quoted_price);
+    }
+    if (admin_response !== undefined && admin_response !== null) {
+      updatePayload.admin_response = admin_response;
+    }
 
-    let updatedResult: any = null;
-    try {
-      const { data: updateData, error: updateErr } = await supabase
-        .from('custom_design_requests')
-        .update(updatePayload)
-        .eq('id', requestId)
-        .select('id, reference_number, status, quoted_price, admin_response, updated_at')
-        .maybeSingle();
+    const { data: updatedResult, error: updateErr } = await supabase
+      .from('custom_design_requests')
+      .update(updatePayload)
+      .eq('id', normalizedRequestId)
+      .select('id, reference_number, status, quoted_price, admin_response, updated_at')
+      .maybeSingle();
 
-      if (updateErr) {
-        console.warn('Supabase update execution warning:', updateErr.message);
-      } else if (updateData) {
-        updatedResult = updateData;
-      }
-    } catch (dbUpdateErr: any) {
-      console.warn('Supabase update execution exception:', dbUpdateErr.message);
+    if (updateErr) {
+      console.error('Supabase custom request update error:', updateErr.message);
+      return res.status(500).json({
+        success: false,
+        message: 'Gagal memperbarui pengajuan custom di database.'
+      });
+    }
+
+    if (!updatedResult) {
+      return res.status(409).json({
+        success: false,
+        message: 'Pengajuan tidak berhasil diperbarui. Data mungkin berubah atau telah dihapus. Muat ulang daftar pengajuan.'
+      });
     }
 
     return res.status(200).json({
       success: true,
-      request: updatedResult || {
-        id: requestId,
-        status: status || currentRecord?.status || 'submitted',
-        quoted_price: quoted_price !== undefined ? quoted_price : currentRecord?.quoted_price,
-        admin_response: admin_response !== undefined ? admin_response : currentRecord?.admin_response,
-        updated_at: updatePayload.updated_at
-      },
+      request: updatedResult,
       message: 'Status pengajuan custom berhasil diperbarui oleh Admin AGM.'
     });
 

@@ -108,11 +108,14 @@ const parseProductRecommendations = (rawText: string): AIProductRecommendation[]
   }
 };
 
-const parseDesignStateFromAiText = (rawText: string): { cleanText: string; designState?: FurnitureDesignState; productRecommendations?: AIProductRecommendation[] } => {
+const parseDesignStateFromAiText = (rawText: string, previousDesignState?: FurnitureDesignState | null): { cleanText: string; designState?: FurnitureDesignState; productRecommendations?: AIProductRecommendation[] } => {
   const productRecommendations = parseProductRecommendations(rawText);
   const withoutProducts = stripProductPayloads(rawText);
-  const jsonBlockRegex = /```json_design_state\s*([\s\S]*?)\s*```/;
-  const match = withoutProducts.match(jsonBlockRegex);
+  const fencedJsonBlockRegex = /```json_design_state\s*([\s\S]*?)\s*```/;
+  const plainJsonBlockRegex = /(?:^|\n)[ \t]*json_design_state[ \t]*\r?\n([\s\S]*)$/;
+  const match =
+    withoutProducts.match(fencedJsonBlockRegex) ||
+    withoutProducts.match(plainJsonBlockRegex);
 
   if (!match) {
     return {
@@ -136,38 +139,71 @@ const parseDesignStateFromAiText = (rawText: string): { cleanText: string; desig
       const number = Number(value);
       return Number.isFinite(number) && number >= 0 ? number : undefined;
     };
-const cleanText = sanitizeAiText(withoutProducts.replace(jsonBlockRegex, ''));
+const cleanText = sanitizeAiText(
+      withoutProducts
+        .replace(fencedJsonBlockRegex, '')
+        .replace(plainJsonBlockRegex, '')
+    );
 
     return {
       cleanText: cleanText || 'Berikut adalah draf spesifikasi furniture sesuai kebutuhan Anda:',
       productRecommendations: productRecommendations.length ? productRecommendations : undefined,
       designState: {
         version: Number.isFinite(Number(parsedObj.version)) && Number(parsedObj.version) > 0
-        ? Math.floor(Number(parsedObj.version))
-        : 1,
-        category: parsedObj.category || 'furniture',
-        subcategory: parsedObj.subcategory,
-        style: parsedObj.style,
-        shape: parsedObj.shape,
+          ? Math.floor(Number(parsedObj.version))
+          : previousDesignState
+            ? Math.max(1, Math.floor(Number(previousDesignState.version) || 1)) + 1
+            : 1,
+
+        category: (
+          (parsedObj.category || parsedObj.type) &&
+          String(parsedObj.category || parsedObj.type).toLowerCase() !== 'furniture'
+        )
+          ? (parsedObj.category || parsedObj.type)
+          : previousDesignState?.category ||
+            (/kitchen|dapur|kompor|sink/i.test(withoutProducts) ? 'kitchen_set' : 'other'),
+
+        subcategory: parsedObj.subcategory ?? previousDesignState?.subcategory,
+        style: parsedObj.style ?? previousDesignState?.style,
+        shape: parsedObj.shape ?? previousDesignState?.shape,
+
         dimensions: {
-        length: normalizeDimension(parsedDimensions.length ?? parsedObj.width),
-        width: normalizeDimension(parsedDimensions.width ?? parsedObj.depth),
-        depth: normalizeDimension(parsedDimensions.depth),
-        height: normalizeDimension(parsedDimensions.height ?? parsedObj.height),
-        unit: parsedDimensions.unit === 'mm' ? 'mm' : 'cm'
-      },
-        material: parsedObj.material,
-        color: parsedObj.color,
-        finish: parsedObj.finish,
-        capacity: parsedObj.capacity,
-        leg: parsedObj.leg,
-        sections: parsedObj.sections,
-        requirements: Array.isArray(parsedObj.requirements) ? parsedObj.requirements : undefined,
-        notes: parsedObj.notes,
-        status: parsedObj.status || 'draft',
-        visualization: parsedObj.visualization && typeof parsedObj.visualization === 'object' && !Array.isArray(parsedObj.visualization)
-        ? parsedObj.visualization
-        : { status: 'not_configured' }
+          length: normalizeDimension(parsedDimensions.length ?? parsedObj.width)
+            ?? previousDesignState?.dimensions?.length,
+          width: normalizeDimension(parsedDimensions.width ?? parsedObj.depth)
+            ?? previousDesignState?.dimensions?.width,
+          depth: normalizeDimension(parsedDimensions.depth)
+            ?? previousDesignState?.dimensions?.depth,
+          height: normalizeDimension(parsedDimensions.height ?? parsedObj.height)
+            ?? previousDesignState?.dimensions?.height,
+          unit: parsedDimensions.unit === 'mm'
+            ? 'mm'
+            : parsedDimensions.unit === 'cm'
+              ? 'cm'
+              : previousDesignState?.dimensions?.unit || 'cm'
+        },
+
+        material: parsedObj.material ?? previousDesignState?.material,
+        color: parsedObj.color ?? previousDesignState?.color,
+        finish: parsedObj.finish ?? previousDesignState?.finish,
+        capacity: parsedObj.capacity ?? previousDesignState?.capacity,
+        leg: parsedObj.leg ?? previousDesignState?.leg,
+        sections: parsedObj.sections ?? previousDesignState?.sections,
+        requirements: Array.isArray(parsedObj.requirements)
+          ? parsedObj.requirements
+          : previousDesignState?.requirements,
+        notes: parsedObj.notes ?? previousDesignState?.notes,
+        status: parsedObj.status || previousDesignState?.status || 'draft',
+
+        visualization:
+          parsedObj.visualization &&
+          typeof parsedObj.visualization === 'object' &&
+          !Array.isArray(parsedObj.visualization)
+            ? {
+                ...(previousDesignState?.visualization || {}),
+                ...parsedObj.visualization
+              }
+            : previousDesignState?.visualization || { status: 'not_configured' }
       }
     };
   } catch (err) {
@@ -233,12 +269,62 @@ const AIChatWidget: React.FC<{ onOpenProduct?: (product: AIProductRecommendation
   useEffect(() => {
     try {
       if (activeDesignState) {
-        localStorage.setItem('agm2_ai_active_design', JSON.stringify(activeDesignState));
+        const serializedState = JSON.stringify(activeDesignState);
+        localStorage.setItem('agm2_ai_active_design', serializedState);
+        localStorage.setItem(
+          'agm2_ai_last_design_state',
+          JSON.stringify({
+            state: activeDesignState,
+            savedAt: new Date().toISOString()
+          })
+        );
       } else {
+        // Chat baru mengosongkan state aktif, tetapi snapshot desain terakhir dipertahankan.
         localStorage.removeItem('agm2_ai_active_design');
       }
     } catch {}
   }, [activeDesignState]);
+
+  const resolveDesignStateForPrompt = (prompt: string): FurnitureDesignState | null => {
+    if (activeDesignState) return activeDesignState;
+
+    const normalized = (prompt || '').toLocaleLowerCase('id-ID').replace(/\s+/g, ' ').trim();
+    const hasChangeAction =
+      /\b(?:ubah|mengubah|ganti|gantikan|revisi|perbarui|pertahankan|lanjutkan|sesuaikan|tambahkan|hapus|kurangi)\b/.test(normalized);
+    const hasDesignField =
+      /\b(?:warna|bentuk|dimensi|ukuran|panjang|lebar|tinggi|kedalaman|material|bahan|rangka|panel|acp|kaca|kompor|sink|kitchen set|furniture)\b/.test(normalized);
+    const referencesPreviousDesign =
+      /\b(?:sebelumnya|tadi|desain tersebut|draf tersebut|yang saya buat sebelumnya|yang sama|lanjutkan)\b/.test(normalized);
+
+    if (!hasChangeAction || !hasDesignField || !referencesPreviousDesign) {
+      return null;
+    }
+
+    try {
+      const raw = localStorage.getItem('agm2_ai_last_design_state');
+      if (!raw) return null;
+
+      const stored = JSON.parse(raw);
+      const candidate =
+        stored?.state && typeof stored.state === 'object'
+          ? stored.state
+          : stored;
+
+      if (
+        candidate &&
+        typeof candidate === 'object' &&
+        !Array.isArray(candidate) &&
+        (candidate.category || candidate.type)
+      ) {
+        console.info('[AGM Design] Restored previous design snapshot for a new conversation.');
+        return candidate as FurnitureDesignState;
+      }
+    } catch (error) {
+      console.warn('[AGM Design] Could not restore previous design snapshot:', error);
+    }
+
+    return null;
+  };
 
   const handleJobCompleted = (status: string, responseText?: string, errorText?: string, source: 'Polling' | 'Direct' = 'Polling') => {
     console.log(`[AI ${source.toUpperCase()}] response received via ${source}. Status: ${status}`);
@@ -248,7 +334,7 @@ const AIChatWidget: React.FC<{ onOpenProduct?: (product: AIProductRecommendation
     setLoadingStatusText('Sedang memproses...');
 
     if (status === 'completed' && responseText) {
-      const { cleanText, designState, productRecommendations } = parseDesignStateFromAiText(responseText);
+      const { cleanText, designState, productRecommendations } = parseDesignStateFromAiText(responseText, activeDesignState);
 
       if (designState) {
         setActiveDesignState(designState);
@@ -435,42 +521,9 @@ const AIChatWidget: React.FC<{ onOpenProduct?: (product: AIProductRecommendation
     }
   }, [history, isLoading, activeDesignState]);
 
-  // Mobile Viewport & Body Scroll Lock Handling
-  const [viewportHeight, setViewportHeight] = useState<number | null>(null);
+  // Mobile chat uses a bounded floating panel.
+  // The main page remains visible and keeps its normal scrolling behavior.
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    // Body scroll lock on mobile when chat is open
-    const isMobile = window.innerWidth < 640;
-    if (isMobile) {
-      document.body.style.overflow = 'hidden';
-      document.body.style.touchAction = 'none';
-    }
-
-    const handleResize = () => {
-      if (window.visualViewport) {
-        setViewportHeight(window.visualViewport.height);
-      }
-    };
-
-    if (typeof window !== 'undefined' && window.visualViewport) {
-      window.visualViewport.addEventListener('resize', handleResize);
-      window.visualViewport.addEventListener('scroll', handleResize);
-      handleResize();
-    }
-
-    return () => {
-      if (isMobile) {
-        document.body.style.overflow = '';
-        document.body.style.touchAction = '';
-      }
-      if (typeof window !== 'undefined' && window.visualViewport) {
-        window.visualViewport.removeEventListener('resize', handleResize);
-        window.visualViewport.removeEventListener('scroll', handleResize);
-      }
-    };
-  }, [isOpen]);
 
 
 
@@ -707,7 +760,7 @@ const AIChatWidget: React.FC<{ onOpenProduct?: (product: AIProductRecommendation
           conversationId: conversationIdRef.current,
           userId: userId,
           attachment: editedUserMsg.attachment,
-          currentDesignState: activeDesignState,
+          currentDesignState: resolveDesignStateForPrompt(trimmed),
           history: history.slice(0, msgIndex)
             .filter(m => (m.sender === 'user' || m.sender === 'ai') && m.text !== 'AGM Assistant sedang memproses...')
             .slice(-6)
@@ -884,7 +937,7 @@ const AIChatWidget: React.FC<{ onOpenProduct?: (product: AIProductRecommendation
           conversationId: conversationIdRef.current,
           userId: userId,
           attachment: uploadedAttachmentInfo,
-          currentDesignState: activeDesignState,
+          currentDesignState: resolveDesignStateForPrompt(userMessageText),
           history: recentHistory
         }),
       });
@@ -1070,8 +1123,7 @@ const AIChatWidget: React.FC<{ onOpenProduct?: (product: AIProductRecommendation
       {/* Dynamic Shell: Full-Screen Native Sheet on Mobile, Bounded Card on Desktop */}
       {isOpen && (
         <div
-          style={viewportHeight && typeof window !== 'undefined' && window.innerWidth < 640 ? ({ height: `${viewportHeight}px` } as React.CSSProperties) : undefined}
-          className="fixed inset-0 sm:inset-auto sm:bottom-4 sm:right-4 z-[99999] w-full sm:w-[min(380px,calc(100vw-2rem))] md:w-[min(440px,calc(100vw-3rem))] lg:w-[460px] sm:max-w-[calc(100vw-2rem)] h-full sm:h-[min(480px,calc(100vh-2rem))] md:h-[min(560px,calc(100vh-3rem))] lg:h-[620px] sm:max-h-[calc(100vh-2rem)] bg-white rounded-none sm:rounded-xl shadow-2xl border-0 sm:border sm:border-slate-200 flex flex-col overflow-hidden animate-fade-in font-sans"
+          className="fixed left-3 right-3 bottom-3 z-[99999] w-auto h-[min(72dvh,620px)] max-h-[calc(100dvh-1.5rem)] sm:left-auto sm:right-4 sm:bottom-4 sm:w-[min(380px,calc(100vw-2rem))] md:w-[min(440px,calc(100vw-3rem))] lg:w-[460px] sm:max-w-[calc(100vw-2rem)] sm:h-[min(480px,calc(100vh-2rem))] md:h-[min(560px,calc(100vh-3rem))] lg:h-[620px] sm:max-h-[calc(100vh-2rem)] bg-white rounded-2xl sm:rounded-xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-fade-in font-sans"
         >
           {/* Header Bar - Compact Native Header */}
           <div className="flex items-center justify-between px-3 py-2 border-b border-slate-200 bg-white text-slate-900 select-none h-11 shrink-0">

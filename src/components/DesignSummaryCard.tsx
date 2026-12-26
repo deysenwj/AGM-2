@@ -78,15 +78,19 @@ export const DesignSummaryCard: React.FC<DesignSummaryCardProps> = ({
   const displayCategory = CATEGORY_DISPLAY_MAP[design.category] || design.subcategory || design.category.replace('_', ' ');
 
   const dims: FurnitureDimensions | undefined = design.dimensions;
-  const lengthStr = dims?.length != null ? `${dims.length}` : '—';
-  const widthStr = dims?.width != null ? `${dims.width}` : '—';
-  const depthStr = dims?.depth != null ? `${dims.depth}` : '—';
-  const heightStr = dims?.height != null ? `${dims.height}` : '—';
   const hasAnyDim = [dims?.length, dims?.width, dims?.depth, dims?.height]
     .some(value => value !== undefined && value !== null);
+  const isLShape = /\bl(?:[- ]?shape)?\b/i.test(design.shape || '');
+  const dimensionUnit = dims?.unit || 'cm';
   const dimensionFormatted = hasAnyDim
-    ? `${lengthStr} × ${widthStr} × ${depthStr} × ${heightStr} ${dims?.unit || 'cm'}`
+    ? [
+        dims?.length != null ? `${isLShape ? 'Sisi A' : 'Panjang'} ${dims.length}` : null,
+        dims?.width != null ? `${isLShape ? 'Sisi B' : 'Lebar'} ${dims.width}` : null,
+        dims?.depth != null ? `Kedalaman ${dims.depth}` : null,
+        dims?.height != null ? `${design.category === 'kitchen_set' ? 'Tinggi Meja' : 'Tinggi'} ${dims.height}` : null
+      ].filter(Boolean).join(' · ') + ` ${dimensionUnit}`
     : 'Belum ditentukan';
+
 
   const visStatus = design.visualization?.status;
   const hasVisualization = !!(customRequestRecord?.visualization_url || design.visualization?.imageUrl);
@@ -148,21 +152,65 @@ export const DesignSummaryCard: React.FC<DesignSummaryCardProps> = ({
       )}
 
       <div className="space-y-1.5 text-xs text-slate-300 mb-3.5 bg-slate-950 p-2.5 rounded border border-slate-800/80 font-sans">
-        <div className="flex justify-between border-b border-slate-900 pb-1">
-          <span className="text-slate-400">Ukuran (P × L × T)</span>
-          <span className="font-medium text-white font-mono">{dimensionFormatted}</span>
-        </div>
-        {design.material && (
-          <div className="flex justify-between border-b border-slate-900 pb-1">
-            <span className="text-slate-400">Material Utama</span>
-            <span className="font-medium text-white capitalize">{design.material}</span>
+        {design.shape && (
+          <div className="flex justify-between gap-3 border-b border-slate-900 pb-1">
+            <span className="text-slate-400">Bentuk</span>
+            <span className="font-medium text-white">{design.shape}</span>
           </div>
         )}
-        {(design.color || design.finish) && (
-          <div className="flex justify-between border-b border-slate-900 pb-1">
-            <span className="text-slate-400">Warna & Finishing</span>
-            <span className="font-medium text-white capitalize">
-              {design.color || 'Natural'} {design.finish ? `(${design.finish})` : ''}
+        {dims?.length != null && (
+          <div className="flex justify-between gap-3 border-b border-slate-900 pb-1">
+            <span className="text-slate-400">{isLShape ? 'Sisi A' : 'Panjang'}</span>
+            <span className="font-medium text-white font-mono">{dims.length} {dimensionUnit}</span>
+          </div>
+        )}
+        {dims?.width != null && (
+          <div className="flex justify-between gap-3 border-b border-slate-900 pb-1">
+            <span className="text-slate-400">{isLShape ? 'Sisi B' : 'Lebar'}</span>
+            <span className="font-medium text-white font-mono">{dims.width} {dimensionUnit}</span>
+          </div>
+        )}
+        {dims?.depth != null && (
+          <div className="flex justify-between gap-3 border-b border-slate-900 pb-1">
+            <span className="text-slate-400">Kedalaman</span>
+            <span className="font-medium text-white font-mono">{dims.depth} {dimensionUnit}</span>
+          </div>
+        )}
+        {dims?.height != null && (
+          <div className="flex justify-between gap-3 border-b border-slate-900 pb-1">
+            <span className="text-slate-400">{design.category === 'kitchen_set' ? 'Tinggi Meja' : 'Tinggi'}</span>
+            <span className="font-medium text-white font-mono">{dims.height} {dimensionUnit}</span>
+          </div>
+        )}
+        {!hasAnyDim && (
+          <div className="flex justify-between">
+            <span className="text-slate-400">Ukuran</span>
+            <span className="font-medium text-white">Belum ditentukan</span>
+          </div>
+        )}
+        {design.material && (
+          <div className="flex justify-between gap-3 border-b border-slate-900 pb-1">
+            <span className="text-slate-400">Material Utama</span>
+            <span className="font-medium text-white text-right">{design.material}</span>
+          </div>
+        )}
+        {design.color && (
+          <div className="flex justify-between gap-3 border-b border-slate-900 pb-1">
+            <span className="text-slate-400">Warna</span>
+            <span className="font-medium text-white text-right">{design.color}</span>
+          </div>
+        )}
+        {design.finish && (
+          <div className="flex justify-between gap-3 border-b border-slate-900 pb-1">
+            <span className="text-slate-400">Finishing</span>
+            <span className="font-medium text-white">{design.finish}</span>
+          </div>
+        )}
+        {design.requirements && design.requirements.length > 0 && (
+          <div className="flex justify-between items-start gap-3 border-b border-slate-900 pb-1">
+            <span className="text-slate-400 shrink-0">Fitur / Kebutuhan</span>
+            <span className="font-medium text-white text-right">
+              {design.requirements.join(', ')}
             </span>
           </div>
         )}
