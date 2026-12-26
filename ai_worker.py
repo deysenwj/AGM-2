@@ -608,6 +608,53 @@ def is_catalog_recommendation_intent(prompt: str) -> bool:
     )
     return any(re.search(pattern, lower) for pattern in patterns)
 
+def get_product_comparison_segments(prompt: str) -> list[str]:
+    """Return individual product sides from an explicit catalog comparison."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    comparison_requested = bool(re.search(
+        r"\b(?:bandingkan|perbandingan|perbedaan|beda|bedanya|versus|vs|dibandingkan|dibanding)\b",
+        lower,
+    ))
+    if not comparison_requested:
+        return []
+
+    parts = re.split(
+        r"\b(?:dengan|dan|versus|vs|dibandingkan|dibanding)\b",
+        lower,
+    )
+
+    product_family_terms = (
+        "lemari", "wardrobe", "meja", "rak", "etalase",
+        "kitchen", "dapur", "backdrop", "partisi", "kusen",
+        "kompor", "tv", "kabinet", "pintu", "jendela",
+    )
+
+    matched_segments = [
+        part.strip()
+        for part in parts
+        if any(
+            re.search(rf"\b{re.escape(term)}\b", part)
+            for term in product_family_terms
+        )
+    ]
+
+    return matched_segments if len(matched_segments) >= 2 else []
+
+
+def product_matches_catalog_query(item, prompt: str) -> bool:
+    """Match each compared product against its own side of the prompt."""
+    comparison_segments = get_product_comparison_segments(prompt)
+
+    if not comparison_segments:
+        return product_matches_constraints(item, prompt)
+
+    return any(
+        product_matches_constraints(item, segment)
+        for segment in comparison_segments
+    )
+
+
 def has_catalog_product_scope(prompt: str) -> bool:
     """Detect a concrete product family in a catalog query."""
     lower = " ".join((prompt or "").casefold().split())
@@ -2643,14 +2690,15 @@ def process_ai_job(job):
                 )
             )
             custom_query = any(k in user_norm for k in ("custom", "pesanan furniture", "pesanan mebel"))
-            kitchen_query = any(k in user_norm for k in ("dapur", "kitchen"))
+
             def query_relevant(item):
-                searchable = normalize_text(" ".join(str(item.get(k, "")) for k in ("name", "category", "subcategory", "description")))
+                # Keep custom-order requests out of ordinary catalog matching.
                 if custom_query:
                     return False
-                if kitchen_query and not any(k in searchable for k in ("dapur", "kitchen")):
-                    return False
-                return product_matches_constraints(item, user_prompt)
+
+                # Product-family constraints, including kitchen/dapur,
+                # are evaluated independently for each comparison side.
+                return product_matches_catalog_query(item, user_prompt)
             if design_followup:
                 matched_catalog_items = []
                 has_catalog_match = False
@@ -2710,7 +2758,7 @@ def process_ai_job(job):
                 if is_material_combination_examples_query(user_prompt):
                     matched_catalog_items = build_material_combination_candidate_pool(catalog_items)
                 else:
-                    matched_catalog_items = [(item, fallback_score(item)) for item in catalog_items if fallback_score(item) > 0 and product_matches_constraints(item, user_prompt)]
+                    matched_catalog_items = [(item, fallback_score(item)) for item in catalog_items if fallback_score(item) > 0 and product_matches_catalog_query(item, user_prompt)]
                 matched_catalog_items.sort(key=lambda pair: (pair[1], pair[0].get("stock", 0)), reverse=True)
                 catalog_context += json.dumps(catalog_items, ensure_ascii=False, default=str)
                 catalog_context += "\n[/KATALOG SUPABASE]"
