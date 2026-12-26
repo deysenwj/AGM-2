@@ -992,6 +992,203 @@ class AssistantIntelligenceTests(unittest.TestCase):
             ["recommended-1", "recommended-2"],
         )
 
+    def test_named_previous_recommendation_price_returns_only_named_product(self):
+        prompt = (
+            "Berapa harga Lemari Pajang 8 Pintu yang tadi Anda rekomendasikan? "
+            "Berapa stok yang tersedia?"
+        )
+
+        catalog = [
+            {
+                "id": "recommended-1",
+                "name": "Lemari Pajang 4 Pintu",
+                "price": 4500000,
+                "discount": 0,
+                "stock": 1,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/one.jpg",
+            },
+            {
+                "id": "recommended-2",
+                "name": "Lemari Pajang 8 Pintu",
+                "price": 3150000,
+                "discount": 0,
+                "stock": 1,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/two.jpg",
+            },
+            {
+                "id": "unrelated-product",
+                "name": "Meja Kompor Aluminium",
+                "price": 900000,
+                "discount": 0,
+                "stock": 3,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/other.jpg",
+            },
+        ]
+
+        history = [
+            {"role": "user", "content": "Rekomendasikan dua lemari"},
+            {
+                "role": "assistant",
+                "content": (
+                    "Berikut rekomendasinya:\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps([
+                        {"id": "recommended-1"},
+                        {"id": "recommended-2"},
+                    ])
+                    + "\n```"
+                ),
+            },
+        ]
+
+        with patch.object(ai_worker, "call_hermes_cli") as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [],
+                "named-previous-price-test",
+                history,
+                catalog_snapshot=catalog,
+            )
+
+        hermes.assert_not_called()
+        self.assertIn("Lemari Pajang 8 Pintu", response)
+        self.assertNotIn("Lemari Pajang 4 Pintu", response)
+        self.assertNotIn("Meja Kompor Aluminium", response)
+
+        block = re.search(
+            r"```json_product_catalog\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block)
+        records = json.loads(block.group(1))
+        self.assertEqual(
+            [record["id"] for record in records],
+            ["recommended-2"],
+        )
+
+    def test_explicit_outside_recommendation_price_without_catalog_name_does_not_dump_previous_products(self):
+        prompt = (
+            "Berapa harga dan stok [nama produk lain] yang tidak termasuk "
+            "dalam lima rekomendasi sebelumnya?"
+        )
+
+        catalog = [
+            {
+                "id": "recommended-1",
+                "name": "Lemari Pajang 4 Pintu",
+                "price": 4500000,
+                "discount": 0,
+                "stock": 1,
+                "unit": "Pcs",
+            },
+        ]
+
+        history = [
+            {"role": "user", "content": "Rekomendasikan lemari"},
+            {
+                "role": "assistant",
+                "content": (
+                    "Rekomendasi:\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps([{"id": "recommended-1"}])
+                    + "\n```"
+                ),
+            },
+        ]
+
+        resolved = ai_worker.extract_previous_recommendation_products(
+            history, catalog
+        )
+        self.assertEqual(
+            [item["id"] for item in resolved],
+            ["recommended-1"],
+        )
+
+        response = ai_worker.generate_ai_response(
+            prompt,
+            prompt,
+            [],
+            "explicit-outside-placeholder-test",
+            history,
+            catalog_snapshot=catalog,
+        )
+
+        self.assertIn("belum dapat diidentifikasi", response.lower())
+        self.assertNotIn("Lemari Pajang 4 Pintu", response)
+        self.assertNotIn("harga referensi katalog", response)
+        self.assertNotIn("json_product_catalog", response)
+
+    def test_named_catalog_product_outside_previous_recommendations_is_answered_from_exact_catalog(self):
+        prompt = (
+            "Berapa harga dan stok Etalase 1 meter yang tidak termasuk "
+            "dalam lima rekomendasi sebelumnya?"
+        )
+
+        catalog = [
+            {
+                "id": "recommended-1",
+                "name": "Lemari Pajang 4 Pintu",
+                "price": 4500000,
+                "discount": 0,
+                "stock": 1,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/one.jpg",
+            },
+            {
+                "id": "outside-etalase",
+                "name": "Etalase 1 meter",
+                "price": 1200000,
+                "discount": 50000,
+                "stock": 1,
+                "unit": "Pcs",
+                "image_url": "https://res.cloudinary.com/test/etalase.jpg",
+            },
+        ]
+
+        history = [
+            {"role": "user", "content": "Rekomendasikan lemari"},
+            {
+                "role": "assistant",
+                "content": (
+                    "Rekomendasi:\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps([{"id": "recommended-1"}])
+                    + "\n```"
+                ),
+            },
+        ]
+
+        response = ai_worker.generate_ai_response(
+            prompt,
+            prompt,
+            [],
+            "outside-etalase-exact-catalog-test",
+            history,
+            catalog_snapshot=catalog,
+        )
+
+        self.assertIn("Etalase 1 meter", response)
+        self.assertIn("Rp 1.150.000", response)
+        self.assertIn("stok tercatat 1 Pcs", response)
+        self.assertNotIn("Lemari Pajang 4 Pintu", response)
+
+        block = re.search(
+            r"```json_product_catalog\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block)
+        records = json.loads(block.group(1))
+        self.assertEqual(
+            [record["id"] for record in records],
+            ["outside-etalase"],
+        )
+
     def test_previous_recommendation_comparison_is_scoped_to_last_cards(self):
         prompt = (
             "Dari lima produk tadi, mana yang paling cocok untuk pajangan "
@@ -1087,6 +1284,21 @@ class AssistantIntelligenceTests(unittest.TestCase):
                 "Dari lima produk tadi, mana yang paling cocok? Bandingkan kelebihannya."
             )
         )
+
+        natural_followups = [
+            "Bandingkan kelima produk yang baru Anda rekomendasikan tadi.",
+            "Bandingkan produk yang Anda rekomendasikan tadi.",
+            "Bandingkan produk yang tadi Anda rekomendasikan.",
+            "Bandingkan pilihan yang barusan Anda sarankan.",
+            "Bandingkan produk yang baru saja direkomendasikan sebelumnya.",
+        ]
+
+        for prompt in natural_followups:
+            with self.subTest(prompt=prompt):
+                self.assertTrue(
+                    ai_worker.is_previous_recommendation_comparison_query(prompt)
+                )
+
         self.assertFalse(
             ai_worker.is_previous_recommendation_comparison_query(
                 "Bandingkan etalase 1 meter dengan lemari pajang 1 meter."

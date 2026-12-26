@@ -780,17 +780,97 @@ def extract_previous_recommendation_products(
 
     return resolved
 
+def match_named_catalog_products(prompt, products):
+    """Resolve explicit product names in a factual follow-up."""
+    normalized_prompt = " ".join(
+        re.sub(r"[^a-z0-9]+", " ", str(prompt or "").casefold()).split()
+    )
+    if not normalized_prompt:
+        return []
+
+    matches = []
+
+    for index, item in enumerate(products or []):
+        if not isinstance(item, dict):
+            continue
+
+        name = " ".join(
+            re.sub(
+                r"[^a-z0-9]+",
+                " ",
+                str(item.get("name") or "").casefold(),
+            ).split()
+        )
+
+        # Generic one-word names are not sufficiently distinctive.
+        if len(name.split()) < 2:
+            continue
+
+        pattern = re.compile(
+            rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])"
+        )
+
+        for match in pattern.finditer(normalized_prompt):
+            matches.append(
+                (match.end() - match.start(), match.start(), match.end(), index)
+            )
+
+    # Prefer the longest exact product name when names overlap.
+    matches.sort(key=lambda item: (-item[0], item[1]))
+
+    occupied_spans = []
+    selected_indexes = set()
+
+    for _, start, end, index in matches:
+        if any(
+            start < occupied_end and end > occupied_start
+            for occupied_start, occupied_end in occupied_spans
+        ):
+            continue
+
+        occupied_spans.append((start, end))
+        selected_indexes.add(index)
+
+    # Keep the original catalog order.
+    return [
+        item
+        for index, item in enumerate(products or [])
+        if index in selected_indexes
+    ]
+
+
 def is_previous_recommendation_comparison_query(prompt: str) -> bool:
     """Detect comparison/selection follow-ups referring to the latest cards."""
     lower = " ".join((prompt or "").casefold().split())
 
-    refers_to_previous = bool(re.search(
+    previous_reference_patterns = (
         r"\b(?:(?:dari|di\s+antara)\s+)?"
         r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
         r"(?:produk|pilihan|rekomendasi)\s+"
         r"(?:tadi|sebelumnya|tersebut|itu)\b",
-        lower,
-    ))
+
+        r"\b(?:(?:dari|di\s+antara)\s+)?"
+        r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
+        r"(?:produk|pilihan|rekomendasi)\s+yang\s+"
+        r"(?:(?:baru\s+(?:saja\s+)?)|barusan\s+)?"
+        r"(?:anda\s+)?"
+        r"(?:rekomendasikan|sarankan|pilih(?:kan)?|tampilkan|"
+        r"berikan|direkomendasikan|disarankan)"
+        r"(?:\s+(?:tadi|sebelumnya|barusan))?\b",
+
+        r"\b(?:(?:dari|di\s+antara)\s+)?"
+        r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
+        r"(?:produk|pilihan|rekomendasi)\s+yang\s+"
+        r"(?:tadi|sebelumnya|barusan)\s+"
+        r"(?:anda\s+)?"
+        r"(?:rekomendasikan|sarankan|pilih(?:kan)?|tampilkan|"
+        r"berikan|direkomendasikan|disarankan)\b",
+    )
+
+    refers_to_previous = any(
+        re.search(pattern, lower)
+        for pattern in previous_reference_patterns
+    )
     asks_comparison_or_selection = bool(re.search(
         r"\b(?:bandingkan|perbandingan|perbedaan|kelebihan|kekurangan|"
         r"paling\s+cocok|mana\s+yang|lebih\s+cocok|pilih|terbaik)\b",
@@ -2222,18 +2302,61 @@ def generate_ai_response(
 
         return str(comparison_response).strip()
 
-    # Follow-up factual questions about previously recommended products
-    # must use only those recommendation IDs, resolved against current catalog.
+    # Follow-up factual questions use the latest recommendation IDs.
     if is_previous_recommendation_fact_query(user_prompt):
+        catalog_source = (
+            catalog_snapshot if catalog_snapshot is not None else products
+        )
         previous_products = extract_previous_recommendation_products(
             session_history,
-            catalog_snapshot if catalog_snapshot is not None else products,
+            catalog_source,
         )
 
         if previous_products:
-            factual_response = catalog_fact_response(
+            named_catalog_products = match_named_catalog_products(
+                user_prompt,
+                catalog_source,
+            )
+            named_previous_products = match_named_catalog_products(
                 user_prompt,
                 previous_products,
+            )
+
+            if named_catalog_products:
+                # An explicitly named catalog product can be answered even
+                # when it was not part of the previous recommendation cards.
+                # Exact catalog matches take precedence over recommendation scope.
+                factual_products = named_catalog_products
+            else:
+                normalized_prompt = " ".join(
+                    (user_prompt or "").casefold().split()
+                )
+                has_product_placeholder = bool(re.search(
+                    r"\[[^\]]*(?:nama\s+produk|produk\s+lain)[^\]]*\]",
+                    user_prompt or "",
+                    re.IGNORECASE,
+                ))
+                explicitly_outside_scope = has_product_placeholder or bool(re.search(
+                    r"\b(?:tidak\s+termasuk|di\s+luar|bukan)\b.{0,120}"
+                    r"\b(?:rekomendasi|pilihan|daftar)\b|"
+                    r"\b(?:rekomendasi|pilihan|daftar)\b.{0,120}"
+                    r"\b(?:tidak\s+termasuk|di\s+luar|bukan)\b",
+                    normalized_prompt,
+                ))
+
+                if explicitly_outside_scope:
+                    return (
+                        "Nama produk belum dapat diidentifikasi dari permintaan tersebut. "
+                        "Silakan ganti placeholder dengan nama produk yang sebenarnya. "
+                        "Saya tidak akan menggantinya dengan produk rekomendasi sebelumnya."
+                    )
+
+                # General questions still refer to all previous recommendations.
+                factual_products = previous_products
+
+            factual_response = catalog_fact_response(
+                user_prompt,
+                factual_products,
             )
             if factual_response:
                 return factual_response
