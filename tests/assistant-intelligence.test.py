@@ -20,6 +20,88 @@ class AssistantIntelligenceTests(unittest.TestCase):
         self.assertTrue(ai_worker.product_matches_constraints(item, 'butuh lemari dua pintu'))
         self.assertFalse(ai_worker.product_matches_constraints({'name': 'Meja', 'subcategory': 'Meja', 'description': ''}, 'butuh lemari dua pintu'))
 
+    def test_product_comparison_matches_each_side_independently(self):
+        prompt = (
+            "Bandingkan etalase 1 meter dengan "
+            "lemari pajang 1 pintu +lampu."
+        )
+
+        etalase = {
+            "name": "Etalase 1 meter",
+            "category": "Furniture",
+            "subcategory": "Etalase",
+            "description": "",
+        }
+        lemari = {
+            "name": "Lemari pajang 1 pintu +lampu",
+            "category": "Furniture",
+            "subcategory": "Lemari pajang",
+            "description": "",
+        }
+        unrelated = {
+            "name": "Rak aluminium",
+            "category": "Furniture",
+            "subcategory": "Rak",
+            "description": "",
+        }
+
+        segments = ai_worker.get_product_comparison_segments(prompt)
+        self.assertEqual(len(segments), 2)
+
+        self.assertTrue(
+            ai_worker.product_matches_catalog_query(etalase, prompt)
+        )
+        self.assertTrue(
+            ai_worker.product_matches_catalog_query(lemari, prompt)
+        )
+        self.assertFalse(
+            ai_worker.product_matches_catalog_query(unrelated, prompt)
+        )
+
+        # Pencarian satu produk tetap menggunakan filter ketat sebelumnya.
+        self.assertFalse(
+            ai_worker.product_matches_catalog_query(
+                etalase, "butuh lemari satu pintu"
+            )
+        )
+
+    def test_product_comparison_matches_mixed_kitchen_and_furniture(self):
+        prompt = (
+            "Bandingkan Kitchen Set 3 Pintu dengan Etalase 1 meter."
+        )
+
+        kitchen_set = {
+            "name": "Kitchen Set 3 Pintu",
+            "category": "Furniture",
+            "subcategory": "Kitchen",
+            "description": "",
+        }
+        etalase = {
+            "name": "Etalase 1 meter",
+            "category": "Furniture",
+            "subcategory": "Etalase",
+            "description": "",
+        }
+        unrelated = {
+            "name": "Lemari pakaian 2 pintu",
+            "category": "Furniture",
+            "subcategory": "Lemari",
+            "description": "",
+        }
+
+        self.assertEqual(
+            len(ai_worker.get_product_comparison_segments(prompt)), 2
+        )
+        self.assertTrue(
+            ai_worker.product_matches_catalog_query(kitchen_set, prompt)
+        )
+        self.assertTrue(
+            ai_worker.product_matches_catalog_query(etalase, prompt)
+        )
+        self.assertFalse(
+            ai_worker.product_matches_catalog_query(unrelated, prompt)
+        )
+
     def test_catalog_facts_are_grounded(self):
         item = {
             'id': 'test-prod-1',
