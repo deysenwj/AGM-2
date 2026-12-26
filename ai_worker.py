@@ -2076,6 +2076,38 @@ def generate_ai_response(
             and has_contextual_recommendation_image(item)
         ]
 
+        # Supplement short semantic-search results from the full catalog.
+        # Keep retrieved candidates first to preserve their relevance order.
+        if (
+            catalog_snapshot is not None
+            and len(recommendation_products) < requested_recommendation_count
+        ):
+            seen_ids = {
+                str(item["id"])
+                for item in recommendation_products
+                if item.get("id") is not None
+            }
+
+            for candidate in catalog_snapshot or []:
+                if not isinstance(candidate, dict) or candidate.get("id") is None:
+                    continue
+
+                candidate_id = str(candidate["id"])
+                if candidate_id in seen_ids:
+                    continue
+                if catalog_int_value(candidate.get("stock")) <= 0:
+                    continue
+                if not has_contextual_recommendation_image(candidate):
+                    continue
+                if not product_matches_catalog_query(candidate, user_prompt):
+                    continue
+
+                recommendation_products.append(candidate)
+                seen_ids.add(candidate_id)
+
+                if len(recommendation_products) >= requested_recommendation_count:
+                    break
+
         # Only relax a concrete door-count constraint. Product family,
         # explicit subtype/material, stock, and image requirements remain.
         if (

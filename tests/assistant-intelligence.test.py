@@ -1047,6 +1047,65 @@ class AssistantIntelligenceTests(unittest.TestCase):
         self.assertTrue(all(record["image_url"] for record in records))
         self.assertIn("lima pilihan", response.lower())
 
+    def test_five_requested_recommendations_backfill_from_full_catalog(self):
+        prompt = "Rekomendasi 5 lemari"
+
+        catalog = [
+            {
+                "id": f"snapshot-wardrobe-{index}",
+                "name": f"Lemari Aluminium {index} Pintu",
+                "category": "Furniture",
+                "subcategory": "Lemari",
+                "description": "Lemari aluminium",
+                "price": 1000000 + index * 100000,
+                "discount": 0,
+                "stock": 2,
+                "unit": "Pcs",
+                "image_url": f"https://res.cloudinary.com/test/snapshot-{index}.jpg",
+            }
+            for index in range(1, 6)
+        ]
+
+        matched = catalog[:3]
+        expected_ids = [item["id"] for item in catalog]
+
+        hermes_response = (
+            "Saya memilih produk yang relevan.\n"
+            "```json_product_recommendations\n"
+            + json.dumps([{"id": item_id} for item_id in expected_ids])
+            + "\n```"
+        )
+
+        with patch.object(
+            ai_worker,
+            "call_hermes_cli",
+            return_value=hermes_response,
+        ):
+            response = ai_worker.generate_ai_response(
+                prompt,
+                "[KATALOG TEST]",
+                [(item, 10) for item in matched],
+                "five-products-full-catalog-backfill-test",
+                [],
+                catalog_snapshot=catalog,
+            )
+
+        block = re.search(
+            r"```json_product_recommendations\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block, msg=f"Recommendation block missing: {response!r}")
+
+        records = json.loads(block.group(1))
+        self.assertEqual(len(records), 5)
+        self.assertEqual(
+            {record["id"] for record in records},
+            set(expected_ids),
+        )
+        self.assertTrue(all(record["stock"] > 0 for record in records))
+        self.assertTrue(all(record["image_url"] for record in records))
+
     def test_general_recommendation_still_defaults_to_three_cards(self):
         prompt = "Rekomendasi lemari"
         products = [
