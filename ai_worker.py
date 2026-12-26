@@ -938,7 +938,11 @@ def _design_clauses(prompt):
     parts = re.split(
         r"[,;.!?\n]+|"
         r"\b(?:dan|serta|tetapi|tapi|namun)\s+"
-        r"(?=(?:jangan|tidak|tak|bukan|tetap|pertahankan|biarkan|jaga)\b)",
+        r"(?=(?:jangan|tidak|tak|bukan|tetap|pertahankan|biarkan|jaga|"
+        r"ubah(?:in)?|mengubah|ganti(?:kan|in)?|mengganti|tambahkan|"
+        r"menambahkan|hapus|menghapus|hilangkan|menghilangkan|kurangi|"
+        r"mengurangi|naikkan|turunkan|perbesar|perkecil|jadikan|setel|"
+        r"atur|revisi|modifikasi)\b)",
         text,
         flags=re.IGNORECASE,
     )

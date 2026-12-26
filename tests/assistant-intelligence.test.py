@@ -1112,3 +1112,57 @@ class AssistantDesignConjunctionGuardTests(unittest.TestCase):
         self.assertEqual(merged["color"], "hitam")
         self.assertEqual(merged["material"]["frame"], "aluminium")
         self.assertEqual(merged["dimensions"]["height"], 85)
+
+
+
+class AssistantDesignCompoundClauseGuardTests(unittest.TestCase):
+    def setUp(self):
+        self.previous = {
+            "version": 1,
+            "category": "kitchen_set",
+            "shape": "L",
+            "dimensions": {
+                "length": 240, "width": 180,
+                "depth": 60, "height": 85, "unit": "cm"
+            },
+            "material": {
+                "frame": "aluminium",
+                "panel": "ACP putih"
+            },
+            "requirements": ["area kompor", "area sink"]
+        }
+        self.candidate = {
+            "material": {
+                "frame": "stainless",
+                "panel": "ACP hitam"
+            },
+            "dimensions": {
+                "length": 240, "width": 180,
+                "depth": 60, "height": 80, "unit": "cm"
+            },
+            "color": "hitam"
+        }
+
+    def test_negated_height_survives_following_positive_color_change(self):
+        prompt = (
+            "Jangan ubah tinggi meja menjadi 80 cm "
+            "tetapi ubah warna panel ACP menjadi hitam."
+        )
+        merged = ai_worker.merge_design_state_with_user_intent(
+            self.previous, self.candidate, prompt
+        )
+        self.assertEqual(merged["dimensions"]["height"], 85)
+        self.assertEqual(merged["color"], "hitam")
+        self.assertEqual(merged["material"]["frame"], "aluminium")
+        self.assertEqual(merged["material"]["panel"], "ACP hitam")
+
+    def test_negated_frame_survives_following_positive_panel_change(self):
+        prompt = (
+            "Jangan ubah material rangka "
+            "tapi ganti warna panel ACP menjadi hitam."
+        )
+        merged = ai_worker.merge_design_state_with_user_intent(
+            self.previous, self.candidate, prompt
+        )
+        self.assertEqual(merged["material"]["frame"], "aluminium")
+        self.assertEqual(merged["material"]["panel"], "ACP hitam")
