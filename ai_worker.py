@@ -780,6 +780,91 @@ def extract_previous_recommendation_products(
 
     return resolved
 
+def is_previous_recommendation_comparison_query(prompt: str) -> bool:
+    """Detect comparison/selection follow-ups referring to the latest cards."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    refers_to_previous = bool(re.search(
+        r"\b(?:(?:dari|di\s+antara)\s+)?"
+        r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
+        r"(?:produk|pilihan|rekomendasi)\s+"
+        r"(?:tadi|sebelumnya|tersebut|itu)\b",
+        lower,
+    ))
+    asks_comparison_or_selection = bool(re.search(
+        r"\b(?:bandingkan|perbandingan|perbedaan|kelebihan|kekurangan|"
+        r"paling\s+cocok|mana\s+yang|lebih\s+cocok|pilih|terbaik)\b",
+        lower,
+    ))
+    return refers_to_previous and asks_comparison_or_selection
+
+
+def contains_unlisted_catalog_product_mention(
+    response: str,
+    allowed_products,
+    catalog_products,
+) -> bool:
+    """Detect catalog product names outside the latest recommendation cards."""
+    allowed_ids = {
+        str(item.get("id"))
+        for item in allowed_products or []
+        if isinstance(item, dict) and item.get("id") is not None
+    }
+    allowed_names = {
+        " ".join(re.findall(r"[a-z0-9]+", str(item.get("name") or "").casefold()))
+        for item in allowed_products or []
+        if isinstance(item, dict) and item.get("name")
+    }
+    response_text = " ".join(
+        re.findall(r"[a-z0-9]+", str(response or "").casefold())
+    )
+
+    for item in catalog_products or []:
+        if not isinstance(item, dict) or item.get("id") is None:
+            continue
+        if str(item["id"]) in allowed_ids:
+            continue
+
+        name = " ".join(
+            re.findall(r"[a-z0-9]+", str(item.get("name") or "").casefold())
+        )
+        if len(name) < 16 or len(name.split()) < 3:
+            continue
+        if any(
+            name == allowed or name in allowed or allowed in name
+            for allowed in allowed_names if allowed
+        ):
+            continue
+        if name and name in response_text:
+            return True
+
+    return False
+
+
+def build_previous_recommendation_scope_fallback(products) -> str:
+    """Provide a safe response limited to the previous recommendation cards."""
+    names = [
+        str(item.get("name")).strip()
+        for item in products or []
+        if isinstance(item, dict) and item.get("name")
+    ]
+    names_text = "; ".join(names)
+    prefix = (
+        f"Saya akan membatasi perbandingan pada produk yang tadi ditampilkan: "
+        f"{names_text}. "
+        if names_text else
+        "Saya akan membatasi perbandingan pada daftar rekomendasi sebelumnya. "
+    )
+    return (
+        prefix
+        + "Data katalog yang tersedia belum cukup untuk memastikan dimensi dan "
+        "mekanisme bukaan setiap produk. Untuk menentukan pilihan yang paling "
+        "hemat ruang, perlu dibandingkan lebar, kedalaman, serta ruang bukaan "
+        "aktual. Saya tidak akan menyimpulkan spesifikasi yang belum tercatat. "
+        "CS AGM dapat membantu mengonfirmasi ukuran dan detail produknya."
+    )
+
+
 def get_product_comparison_segments(prompt: str) -> list[str]:
     """Return individual product sides from an explicit catalog comparison."""
     lower = " ".join((prompt or "").casefold().split())
@@ -2012,6 +2097,90 @@ def generate_ai_response(
             preserve_intro=True,
             backfill_recommendations=True,
         )
+
+    # Comparison/selection follow-ups are restricted to the latest recommendation IDs.
+    if is_previous_recommendation_comparison_query(user_prompt):
+        previous_context = extract_previous_recommendation_context(session_history)
+        catalog_source = (
+            catalog_snapshot if catalog_snapshot is not None else products
+        )
+        previous_products = extract_previous_recommendation_products(
+            session_history,
+            catalog_source,
+        )
+
+        if not previous_context or not previous_products:
+            return (
+                "Saya belum dapat menemukan daftar produk yang dimaksud dari "
+                "rekomendasi sebelumnya. Silakan kirim ulang daftar produknya "
+                "agar saya dapat membandingkannya secara akurat."
+            )
+
+        allowed_fields = (
+            "id", "name", "category", "subcategory", "description",
+            "material", "dimensions", "length", "width", "depth", "height",
+            "door_count", "price", "discount", "stock", "unit",
+        )
+        scoped_records = [
+            {
+                key: item[key]
+                for key in allowed_fields
+                if key in item and item[key] is not None
+            }
+            for item in previous_products
+        ]
+
+        comparison_prompt = (
+            "Anda adalah AGM Assistant. Jawab pertanyaan lanjutan tentang "
+            "perbandingan/pemilihan produk dari rekomendasi terakhir.\n"
+            "BATASAN WAJIB:\n"
+            "1. HANYA bahas produk di ALLOWED_PRODUCTS.\n"
+            "2. DILARANG memperkenalkan atau menyebut produk katalog lain.\n"
+            "3. Gunakan hanya fakta yang tercantum pada data produk.\n"
+            "4. Jangan mengarang ukuran, material, jenis pintu, kapasitas, atau harga.\n"
+            "5. Bila data tidak cukup untuk menentukan pilihan, jelaskan keterbatasannya.\n"
+            "6. Jawab ringkas dalam Bahasa Indonesia.\n\n"
+            "PERMINTAAN REKOMENDASI ASLI:\n"
+            + str(previous_context.get("prompt") or "")
+            + "\n\nALLOWED_PRODUCTS:\n"
+            + json.dumps(scoped_records, ensure_ascii=False, default=str)
+            + "\n\nPERTANYAAN LANJUTAN:\n"
+            + str(user_prompt)
+        )
+
+        laya_context = build_laya_advisory_context(user_prompt)
+        if laya_context:
+            comparison_prompt += "\n\n" + laya_context
+
+        try:
+            comparison_response = call_hermes_cli(
+                comparison_prompt,
+                conversation_id=conversation_id,
+                history=[],
+            )
+        except Exception as comparison_error:
+            print(
+                "Previous recommendation comparison failed safely: "
+                f"{comparison_error}",
+                flush=True,
+            )
+            return build_previous_recommendation_scope_fallback(
+                previous_products
+            )
+
+        if (
+            not comparison_response
+            or contains_unlisted_catalog_product_mention(
+                comparison_response,
+                previous_products,
+                catalog_source,
+            )
+        ):
+            return build_previous_recommendation_scope_fallback(
+                previous_products
+            )
+
+        return str(comparison_response).strip()
 
     # Follow-up factual questions about previously recommended products
     # must use only those recommendation IDs, resolved against current catalog.

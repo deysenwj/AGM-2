@@ -992,6 +992,108 @@ class AssistantIntelligenceTests(unittest.TestCase):
             ["recommended-1", "recommended-2"],
         )
 
+    def test_previous_recommendation_comparison_is_scoped_to_last_cards(self):
+        prompt = (
+            "Dari lima produk tadi, mana yang paling cocok untuk pajangan "
+            "toko dengan ruang terbatas? Bandingkan kelebihannya."
+        )
+
+        allowed = [
+            {
+                "id": f"prior-{index}",
+                "name": name,
+                "category": "Furniture",
+                "subcategory": "Lemari",
+                "description": "Data katalog produk",
+                "stock": 2,
+                "unit": "Pcs",
+            }
+            for index, name in enumerate([
+                "Lemari Pajang 4 Pintu",
+                "Lemari 4 pt belah 8",
+                "Lemari Sudut",
+                "Lemari 3 pt Taperwer",
+                "Lemari Pajang 8 Pintu",
+            ], start=1)
+        ]
+        forbidden = [
+            {
+                "id": "not-prior-1",
+                "name": "Lemari ACP 2 Pintu Sleding UK 120",
+                "stock": 2,
+                "unit": "Pcs",
+            },
+            {
+                "id": "not-prior-2",
+                "name": "Lemari Pakaian 2 pt Sleding Oval",
+                "stock": 2,
+                "unit": "Pcs",
+            },
+        ]
+        catalog = allowed + forbidden
+        history = [
+            {"role": "user", "content": "Rekomendasikan 5 produk lemari."},
+            {
+                "role": "assistant",
+                "content": (
+                    "Berikut lima pilihan.\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps(
+                        [{"id": item["id"]} for item in allowed],
+                        ensure_ascii=False,
+                    )
+                    + "\n```"
+                ),
+            },
+        ]
+
+        # Hermes attempts to introduce a sixth, unlisted catalog product.
+        hermes_output = (
+            "Lemari Sudut bisa dipertimbangkan. "
+            "Alternatifnya Lemari ACP 2 Pintu Sleding UK 120."
+        )
+
+        with patch.object(
+            ai_worker,
+            "call_hermes_cli",
+            return_value=hermes_output,
+        ) as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                "FULL CATALOG MUST NOT BE PASSED TO THIS FOLLOW-UP",
+                [(item, 10) for item in forbidden],
+                "previous-recommendation-comparison-scope-test",
+                history,
+                catalog_snapshot=catalog,
+            )
+
+        hermes.assert_called_once()
+        submitted_prompt = hermes.call_args.args[0]
+        self.assertEqual(hermes.call_args.kwargs.get("history"), [])
+
+        for item in allowed:
+            self.assertIn(item["name"], submitted_prompt)
+            self.assertIn(item["name"], response)
+
+        for item in forbidden:
+            self.assertNotIn(item["name"], submitted_prompt)
+            self.assertNotIn(item["name"], response)
+
+        self.assertIn("belum cukup", response.lower())
+
+    def test_previous_recommendation_comparison_detection_requires_reference(self):
+        self.assertTrue(
+            ai_worker.is_previous_recommendation_comparison_query(
+                "Dari lima produk tadi, mana yang paling cocok? Bandingkan kelebihannya."
+            )
+        )
+        self.assertFalse(
+            ai_worker.is_previous_recommendation_comparison_query(
+                "Bandingkan etalase 1 meter dengan lemari pajang 1 meter."
+            )
+        )
+
+
     def test_five_requested_recommendations_produce_five_cards(self):
         prompt = "Rekomendasi 5 lemari"
         products = [
