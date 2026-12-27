@@ -1140,10 +1140,10 @@ const AIChatWidget: React.FC<{ onOpenProduct?: (product: AIProductRecommendation
       {/* Dynamic Shell: Full-Screen Native Sheet on Mobile, Bounded Card on Desktop */}
       {isOpen && (
         <div
-          className="fixed left-3 right-3 bottom-3 z-[99999] w-auto h-[min(72dvh,620px)] max-h-[calc(100dvh-1.5rem)] sm:left-auto sm:right-4 sm:bottom-4 sm:w-[min(380px,calc(100vw-2rem))] md:w-[min(440px,calc(100vw-3rem))] lg:w-[460px] sm:max-w-[calc(100vw-2rem)] sm:h-[min(480px,calc(100vh-2rem))] md:h-[min(560px,calc(100vh-3rem))] lg:h-[620px] sm:max-h-[calc(100vh-2rem)] bg-white rounded-2xl sm:rounded-xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-fade-in font-sans"
+          className="fixed left-3 right-3 bottom-3 z-[99999] w-auto h-[min(72dvh,620px)] max-h-[calc(100dvh-1.5rem)] sm:left-auto sm:right-4 sm:bottom-4 sm:w-[min(380px,calc(100vw-2rem))] md:w-[min(440px,calc(100vw-3rem))] lg:w-[460px] sm:max-w-[calc(100vw-2rem)] sm:h-[min(480px,calc(100vh-2rem))] md:h-[min(560px,calc(100vh-3rem))] lg:h-[620px] sm:max-h-[calc(100vh-2rem)] bg-white rounded-3xl sm:rounded-2xl shadow-2xl border border-slate-300/80 flex flex-col overflow-hidden animate-fade-in font-sans"
         >
           {/* Header Bar - Compact Native Header */}
-          <div className="flex items-center justify-between px-3 py-2 border-b border-slate-200 bg-white text-slate-900 select-none h-11 shrink-0">
+          <div className="flex items-center justify-between px-3 py-2 border-b border-slate-200/90 bg-white text-slate-900 select-none h-12 px-4 shrink-0">
             <div className="flex items-center gap-2.5">
               <AGMAssistantMark variant="light" className="w-5 h-5 text-slate-900 shrink-0" />
               <div>
@@ -1249,7 +1249,7 @@ const AIChatWidget: React.FC<{ onOpenProduct?: (product: AIProductRecommendation
                               <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                             </svg>
                           </button>
-                          <div className="bg-slate-900 text-white rounded-lg px-3.5 py-2.5 text-[13.5px] sm:text-[14px] font-normal">
+                          <div className="bg-slate-900 text-white rounded-lg px-3.5 py-2.5 text-[13.5px] sm:text-[14px] font-normal" style={{ color: '#ffffff', WebkitTextFillColor: '#ffffff' }}>
                             {msg.attachment && (
                               <div className="flex items-center gap-1.5 text-slate-300 border-b border-slate-800 pb-1.5 mb-1.5 text-xs">
                                 <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -1259,7 +1259,7 @@ const AIChatWidget: React.FC<{ onOpenProduct?: (product: AIProductRecommendation
                                 <span className="text-[10px] text-slate-400 font-mono">({formatFileSize(msg.attachment.size)})</span>
                               </div>
                             )}
-                            <p className="leading-relaxed whitespace-pre-wrap break-words">{msg.text}</p>
+                            <p className="leading-relaxed whitespace-pre-wrap break-words text-white" style={{ color: '#ffffff', WebkitTextFillColor: '#ffffff' }}>{msg.text}</p>
                             <div className="flex items-center justify-end gap-1.5 mt-1 text-[10px]">
                               <button type="button" onClick={() => copyMessage(msg)} className="rounded-md p-1 text-slate-400 hover:bg-slate-700 hover:text-white" title="Salin pesan" aria-label="Salin pesan">
                                 {copiedMessageId === msg.id ? (

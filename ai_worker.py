@@ -681,24 +681,62 @@ def is_recommendation_count_correction(prompt: str) -> bool:
     ))
     return explicit_request and correction_signal
 
+def has_previous_recommendation_reference(prompt: str) -> bool:
+    """Recognize references to the latest recommendation set in natural Indonesian."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    quantity = (
+        r"(?:semua|kedua|ketiga|keempat|kelima|"
+        r"dua|tiga|empat|lima|[2-5])"
+    )
+    product = (
+        r"(?:produk|pilihan|rekomendasi|"
+        r"lemari(?:\s+pakai(?:an)?)?|etalase|meja|rak|sofa|kursi|"
+        r"kitchen\s+set|partisi|kusen|rolling\s+door)"
+    )
+
+    patterns = (
+        # Preserve the previously supported recommendation references.
+        r"\brekomend\w*\b",
+        r"\bpilihan\s+(?:tadi|sebelumnya|tersebut|itu)\b",
+        r"\bproduk\s+(?:tadi|sebelumnya|tersebut|itu)\b",
+
+        # "Dari ketiga lemari tersebut".
+        rf"\b(?:(?:dari|di\s+antara)\s+)?"
+        rf"(?:{quantity}\s+)?{product}\s+"
+        rf"(?:yang\s+)?(?:tadi|sebelumnya|barusan|tersebut|itu)\b",
+
+        # "Ketiga lemari yang tadi kamu rekomendasikan".
+        rf"\b(?:{quantity}\s+)?{product}\s+yang\s+"
+        rf"(?:(?:baru\s+(?:saja\s+)?)|barusan\s+|"
+        rf"tadi\s+|sebelumnya\s+)?"
+        rf"(?:(?:anda|kamu)\s+)?"
+        rf"(?:rekomendasikan|sarankan|pilih(?:kan)?|"
+        rf"tampilkan|berikan|direkomendasikan|disarankan)\b",
+
+        # "Lemari X yang direkomendasikan sebelumnya".
+        rf"\b{product}\b.{{0,120}}\byang\s+"
+        rf"(?:(?:anda|kamu)\s+)?"
+        rf"(?:tadi\s+)?(?:rekomendasikan|"
+        rf"direkomendasikan|disarankan)\b",
+    )
+
+    return any(re.search(pattern, lower) for pattern in patterns)
+
+
 def is_previous_recommendation_fact_query(prompt: str) -> bool:
-    """Detect a factual question referring to a prior recommendation."""
+    """Detect factual questions referring to the latest recommendation set."""
     lower = " ".join((prompt or "").casefold().split())
 
     asks_catalog_fact = bool(re.search(
-        r"\b(?:harga|stok|diskon|subkategori|deskripsi|bahan|material)\b",
-        lower,
-    ))
-    refers_to_previous_recommendation = bool(re.search(
-        r"\b(?:rekomend\w*|"
-        r"pilihan\s+(?:tadi|sebelumnya|tersebut|itu)|"
-        r"produk\s+(?:tadi|sebelumnya|tersebut|itu)|"
-        r"yang\s+(?:anda\s+)?rekomendasikan)\b",
+        r"\b(?:harga|stok|diskon|subkategori|deskripsi|bahan|material)\w*\b",
         lower,
     ))
 
-    return asks_catalog_fact and refers_to_previous_recommendation
-
+    return (
+        asks_catalog_fact
+        and has_previous_recommendation_reference(prompt)
+    )
 
 
 def extract_previous_recommendation_context(session_history):
@@ -840,43 +878,150 @@ def match_named_catalog_products(prompt, products):
 
 
 def is_previous_recommendation_comparison_query(prompt: str) -> bool:
-    """Detect comparison/selection follow-ups referring to the latest cards."""
+    """Detect comparison/selection follow-ups scoped to the latest recommendation IDs."""
+    # Stock/price ranking has its own deterministic route and must not
+    # overlap with the general comparison intent (e.g. "mana yang stoknya terbanyak").
+    if is_previous_recommendation_superlative_query(prompt):
+        return False
+
     lower = " ".join((prompt or "").casefold().split())
 
-    previous_reference_patterns = (
-        r"\b(?:(?:dari|di\s+antara)\s+)?"
-        r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
-        r"(?:produk|pilihan|rekomendasi)\s+"
-        r"(?:tadi|sebelumnya|tersebut|itu)\b",
-
-        r"\b(?:(?:dari|di\s+antara)\s+)?"
-        r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
-        r"(?:produk|pilihan|rekomendasi)\s+yang\s+"
-        r"(?:(?:baru\s+(?:saja\s+)?)|barusan\s+)?"
-        r"(?:(?:anda|kamu)\s+)?"
-        r"(?:rekomendasikan|sarankan|pilih(?:kan)?|tampilkan|"
-        r"berikan|direkomendasikan|disarankan)"
-        r"(?:\s+(?:tadi|sebelumnya|barusan))?\b",
-
-        r"\b(?:(?:dari|di\s+antara)\s+)?"
-        r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
-        r"(?:produk|pilihan|rekomendasi)\s+yang\s+"
-        r"(?:tadi|sebelumnya|barusan)\s+"
-        r"(?:(?:anda|kamu)\s+)?"
-        r"(?:rekomendasikan|sarankan|pilih(?:kan)?|tampilkan|"
-        r"berikan|direkomendasikan|disarankan)\b",
-    )
-
-    refers_to_previous = any(
-        re.search(pattern, lower)
-        for pattern in previous_reference_patterns
-    )
     asks_comparison_or_selection = bool(re.search(
         r"\b(?:bandingkan|perbandingan|perbedaan|kelebihan|kekurangan|"
         r"paling\s+cocok|mana\s+yang|lebih\s+cocok|pilih|terbaik)\b",
         lower,
     ))
-    return refers_to_previous and asks_comparison_or_selection
+
+    return (
+        has_previous_recommendation_reference(prompt)
+        and asks_comparison_or_selection
+    )
+
+
+def is_previous_recommendation_superlative_query(prompt: str) -> bool:
+    """Detect stock/price ranking questions about the previous recommendation set."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    if not has_previous_recommendation_reference(prompt):
+        return False
+
+    stock_rank = bool(re.search(
+        r"\b(?:paling\s+(?:banyak|tinggi|besar|sedikit|rendah)|"
+        r"terbanyak|tertinggi|terbesar|tersedikit|terendah)\b",
+        lower,
+    ))
+    price_rank = bool(re.search(
+        r"\b(?:paling\s+(?:murah|mahal)|termurah|termahal)\b",
+        lower,
+    ))
+
+    asks_stock = bool(re.search(r"\bstok\w*\b", lower))
+
+    return (asks_stock and stock_rank) or price_rank
+
+
+def previous_recommendation_superlative_response(prompt: str, products) -> str:
+    """Rank only the latest recommended product IDs using current catalog values."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    stock_rank = bool(re.search(
+        r"\b(?:paling\s+(?:banyak|tinggi|besar|sedikit|rendah)|"
+        r"terbanyak|tertinggi|terbesar|tersedikit|terendah)\b",
+        lower,
+    ))
+
+    if stock_rank and re.search(r"\bstok\w*\b", lower):
+        field = "stock"
+        descending = bool(re.search(
+            r"\b(?:paling\s+(?:banyak|tinggi|besar)|"
+            r"terbanyak|tertinggi|terbesar)\b",
+            lower,
+        ))
+    else:
+        field = "price"
+        descending = bool(re.search(
+            r"\b(?:paling\s+mahal|termahal)\b",
+            lower,
+        ))
+
+    ranked = []
+
+    for item in products or []:
+        if not isinstance(item, dict) or not item.get("name"):
+            continue
+
+        raw_value = item.get(field)
+        if raw_value is None:
+            continue
+
+        value = catalog_int_value(raw_value)
+
+        if field == "price":
+            if value <= 0:
+                continue
+            discount = catalog_int_value(item.get("discount"))
+            value = max(0, value - discount)
+
+        ranked.append({
+            "name": str(item["name"]).strip(),
+            "value": value,
+            "unit": str(item.get("unit") or "Pcs"),
+        })
+
+    if not ranked:
+        if field == "stock":
+            return (
+                "Saya belum dapat menentukan produk dengan stok terbanyak "
+                "karena data stok pada rekomendasi sebelumnya belum tersedia."
+            )
+        return (
+            "Saya belum dapat menentukan produk termurah karena harga "
+            "produk pada rekomendasi sebelumnya belum tersedia."
+        )
+
+    values = [item["value"] for item in ranked]
+    best = max(values) if descending else min(values)
+
+    winners = [
+        item for item in ranked
+        if item["value"] == best
+    ]
+
+    if field == "stock":
+        details = " dan ".join(
+            f"**{item['name']}** ({item['value']} {item['unit']})"
+            for item in winners
+        )
+
+        if descending:
+            description = "stok terbanyak"
+        else:
+            description = "stok paling sedikit"
+
+        return (
+            f"Di antara produk yang tadi direkomendasikan, {description} "
+            f"tercatat pada {details}. Angka ini merupakan referensi katalog "
+            "dan perlu dikonfirmasi kepada CS AGM."
+        )
+
+    def rupiah(value):
+        return "Rp" + f"{value:,}".replace(",", ".")
+
+    details = " dan ".join(
+        f"**{item['name']}** ({rupiah(item['value'])})"
+        for item in winners
+    )
+
+    if descending:
+        description = "harga akhir katalog tertinggi"
+    else:
+        description = "harga akhir katalog termurah"
+
+    return (
+        f"{description.capitalize()} tercatat pada {details}. "
+        "Harga merupakan referensi katalog dan perlu dikonfirmasi kepada CS AGM."
+    )
+
 
 
 def contains_unlisted_catalog_product_mention(
@@ -1357,6 +1502,115 @@ def is_gratitude_closing(prompt: str) -> bool:
         r"(?: (?:aku|saya) lihat lihat dulu)?",
         normalized,
     ))
+
+
+def is_catalog_exclusion_stock_query(prompt: str) -> bool:
+    """Detect requests for available catalog products excluding named products."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    return bool(
+        re.search(r"\b(?:selain|kecuali)\b", lower)
+        and re.search(r"\b(?:lain|lainnya|alternatif)\b", lower)
+        and re.search(r"\b(?:stok|tersedia|ready)\b", lower)
+        and re.search(
+            r"\b(?:produk|barang|model|etalase|lemari|rak|meja|kitchen)\b",
+            lower,
+        )
+    )
+
+
+def extract_excluded_catalog_products(prompt, catalog_products):
+    """Resolve exact product names in the phrase following selain/kecuali."""
+    match = re.search(
+        r"\b(?:selain|kecuali)\s+(.+?)"
+        r"(?=\s*[,;?.]|\s+\b(?:apakah|adakah|ada|tolong|carikan|cari|mohon)\b|$)",
+        prompt or "",
+        re.IGNORECASE,
+    )
+    if not match:
+        return []
+
+    return match_named_catalog_products(
+        match.group(1),
+        catalog_products,
+    )
+
+
+def catalog_exclusion_stock_response(prompt, catalog_products):
+    """Return only positive-stock alternatives, never the explicitly excluded products."""
+    excluded_products = extract_excluded_catalog_products(
+        prompt,
+        catalog_products,
+    )
+
+    if not excluded_products:
+        return (
+            "Nama produk yang ingin dikecualikan belum dapat dicocokkan "
+            "dengan katalog AGM. Mohon periksa kembali nama produknya "
+            "agar saya tidak menampilkan produk yang sama sebagai alternatif."
+        )
+
+    excluded_ids = {
+        str(item.get("id"))
+        for item in excluded_products
+        if item.get("id") is not None
+    }
+
+    excluded_names = {
+        " ".join(
+            re.sub(
+                r"[^a-z0-9]+",
+                " ",
+                str(item.get("name") or "").casefold(),
+            ).split()
+        )
+        for item in excluded_products
+    }
+
+    alternatives = []
+    seen = set()
+
+    for item in catalog_products or []:
+        if not isinstance(item, dict):
+            continue
+
+        product_id = item.get("id")
+        product_name = " ".join(
+            re.sub(
+                r"[^a-z0-9]+",
+                " ",
+                str(item.get("name") or "").casefold(),
+            ).split()
+        )
+
+        if (
+            (product_id is not None and str(product_id) in excluded_ids)
+            or product_name in excluded_names
+        ):
+            continue
+
+        if catalog_int_value(item.get("stock")) <= 0:
+            continue
+
+        if not product_matches_catalog_query(item, prompt):
+            continue
+
+        identity = str(product_id) if product_id is not None else product_name
+        if not identity or identity in seen:
+            continue
+
+        seen.add(identity)
+        alternatives.append(item)
+
+    if alternatives:
+        return catalog_listing_response(alternatives)
+
+    return (
+        "Selain produk yang Anda kecualikan, saat ini belum ada produk lain "
+        "yang sesuai dengan jenis produk yang ditanyakan dan tercatat memiliki "
+        "stok positif di katalog AGM. Silakan hubungi CS AGM untuk memastikan "
+        "ketersediaan produk terbaru."
+    )
 
 
 def is_catalog_listing_intent(prompt: str) -> bool:
@@ -2218,6 +2472,32 @@ def generate_ai_response(
             backfill_recommendations=True,
         )
 
+    # Rank stock/price only within the latest recommendation IDs.
+    # This must run before generic catalog listing to prevent full-catalog leakage.
+    if is_previous_recommendation_superlative_query(user_prompt):
+        previous_context = extract_previous_recommendation_context(
+            session_history
+        )
+        catalog_source = (
+            catalog_snapshot if catalog_snapshot is not None else products
+        )
+        previous_products = extract_previous_recommendation_products(
+            session_history,
+            catalog_source,
+        )
+
+        if not previous_context or not previous_products:
+            return (
+                "Saya belum dapat menemukan daftar produk yang dimaksud "
+                "dari rekomendasi sebelumnya. Silakan kirim ulang daftar "
+                "produk agar saya dapat memeriksa stok atau harganya."
+            )
+
+        return previous_recommendation_superlative_response(
+            user_prompt,
+            previous_products,
+        )
+
     # Comparison/selection follow-ups are restricted to the latest recommendation IDs.
     if is_previous_recommendation_comparison_query(user_prompt):
         previous_context = extract_previous_recommendation_context(session_history)
@@ -2365,6 +2645,16 @@ def generate_ai_response(
             "Saya belum dapat mencocokkan produk yang dimaksud dengan "
             "daftar rekomendasi sebelumnya. Silakan sebutkan nama produknya "
             "agar saya dapat memeriksa informasi katalog yang tepat."
+        )
+
+    # Explicit product exclusions must be applied before generic catalog listing.
+    if is_catalog_exclusion_stock_query(user_prompt):
+        exclusion_catalog = (
+            catalog_snapshot if catalog_snapshot is not None else products
+        )
+        return catalog_exclusion_stock_response(
+            user_prompt,
+            exclusion_catalog,
         )
 
     recommendation_intent = is_catalog_recommendation_intent(user_prompt)

@@ -1189,6 +1189,154 @@ class AssistantIntelligenceTests(unittest.TestCase):
             ["outside-etalase"],
         )
 
+    def test_exclusion_stock_query_returns_only_other_in_stock_products(self):
+        prompt = (
+            "Selain Etalase 1 meter, apakah ada produk etalase kaca lain "
+            "yang stoknya tersedia?"
+        )
+
+        excluded = {
+            "id": "excluded-etalase",
+            "name": "Etalase 1 meter",
+            "category": "Furniture",
+            "subcategory": "Etalase",
+            "description": "Bahan alumunium kaca",
+            "stock": 1,
+            "unit": "Pcs",
+            "image_url": "https://res.cloudinary.com/test/excluded.jpg",
+        }
+        alternative = {
+            "id": "alternative-etalase",
+            "name": "Etalase Kaca 2 meter",
+            "category": "Furniture",
+            "subcategory": "Etalase",
+            "description": "Etalase kaca",
+            "stock": 2,
+            "unit": "Pcs",
+            "image_url": "https://res.cloudinary.com/test/alternative.jpg",
+        }
+        zero_stock = {
+            "id": "zero-stock-etalase",
+            "name": "Etalase Kaca 3 meter",
+            "category": "Furniture",
+            "subcategory": "Etalase",
+            "description": "Etalase kaca",
+            "stock": 0,
+            "unit": "Pcs",
+            "image_url": "https://res.cloudinary.com/test/zero.jpg",
+        }
+        unrelated = {
+            "id": "unrelated-rak",
+            "name": "Rak Kaca 2 Tingkat",
+            "category": "Furniture",
+            "subcategory": "Rak",
+            "description": "Rak kaca",
+            "stock": 4,
+            "unit": "Pcs",
+            "image_url": "https://res.cloudinary.com/test/rak.jpg",
+        }
+
+        catalog = [excluded, alternative, zero_stock, unrelated]
+
+        with patch.object(ai_worker, "call_hermes_cli") as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [(excluded, 10)],
+                "exclusion-stock-alternative-test",
+                [],
+                catalog_snapshot=catalog,
+            )
+
+        hermes.assert_not_called()
+        self.assertIn("Etalase Kaca 2 meter", response)
+        self.assertNotIn("Etalase 1 meter", response)
+        self.assertNotIn("Etalase Kaca 3 meter", response)
+        self.assertNotIn("Rak Kaca 2 Tingkat", response)
+
+        block = re.search(
+            r"```json_product_catalog\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block)
+        records = json.loads(block.group(1))
+        self.assertEqual(
+            [record["id"] for record in records],
+            ["alternative-etalase"],
+        )
+        self.assertTrue(all(record["stock"] > 0 for record in records))
+
+    def test_exclusion_stock_query_without_alternatives_returns_no_product_card(self):
+        prompt = (
+            "Selain Etalase 1 meter, apakah ada produk etalase kaca lain "
+            "yang stoknya tersedia?"
+        )
+
+        catalog = [
+            {
+                "id": "excluded-etalase",
+                "name": "Etalase 1 meter",
+                "category": "Furniture",
+                "subcategory": "Etalase",
+                "stock": 1,
+                "unit": "Pcs",
+            },
+            {
+                "id": "zero-stock-etalase",
+                "name": "Etalase Kaca 2 meter",
+                "category": "Furniture",
+                "subcategory": "Etalase",
+                "description": "Etalase kaca",
+                "stock": 0,
+                "unit": "Pcs",
+            },
+        ]
+
+        response = ai_worker.generate_ai_response(
+            prompt,
+            prompt,
+            [(catalog[0], 10)],
+            "exclusion-stock-empty-test",
+            [],
+            catalog_snapshot=catalog,
+        )
+
+        self.assertIn("belum ada produk lain", response.lower())
+        self.assertNotIn("Etalase 1 meter", response)
+        self.assertNotIn("Etalase Kaca 2 meter", response)
+        self.assertNotIn("json_product_catalog", response)
+
+    def test_exclusion_stock_query_with_unmatched_name_does_not_dump_catalog(self):
+        prompt = (
+            "Selain Etalase Super X, apakah ada produk etalase lain "
+            "yang stoknya tersedia?"
+        )
+
+        catalog = [
+            {
+                "id": "etalase-1",
+                "name": "Etalase 1 meter",
+                "category": "Furniture",
+                "subcategory": "Etalase",
+                "stock": 1,
+                "unit": "Pcs",
+            },
+        ]
+
+        response = ai_worker.generate_ai_response(
+            prompt,
+            prompt,
+            [(catalog[0], 10)],
+            "exclusion-stock-unknown-name-test",
+            [],
+            catalog_snapshot=catalog,
+        )
+
+        self.assertIn("belum dapat dicocokkan", response.lower())
+        self.assertNotIn("Etalase 1 meter", response)
+        self.assertNotIn("json_product_catalog", response)
+
     def test_previous_recommendation_comparison_is_scoped_to_last_cards(self):
         prompt = (
             "Dari lima produk tadi, mana yang paling cocok untuk pajangan "
@@ -1295,6 +1443,10 @@ class AssistantIntelligenceTests(unittest.TestCase):
             "Bandingkan semua produk yang baru saja kamu rekomendasikan.",
             "Bandingkan produk yang tadi kamu rekomendasikan.",
             "Bandingkan produk yang kamu rekomendasikan tadi.",
+            "Bandingkan ketiga lemari yang tadi kamu rekomendasikan.",
+            "Bandingkan ketiga lemari pakaian yang tadi kamu rekomendasikan.",
+            "Bandingkan dua etalase yang tadi Anda rekomendasikan.",
+            "Bandingkan ketiga produk yang tadi kamu rekomendasikan.",
         ]
 
         for prompt in natural_followups:
@@ -1309,6 +1461,362 @@ class AssistantIntelligenceTests(unittest.TestCase):
             )
         )
 
+        self.assertFalse(
+            ai_worker.is_previous_recommendation_comparison_query(
+                "Bandingkan tiga lemari yang tersedia di katalog."
+            )
+        )
+
+
+
+
+    def test_previous_recommendation_reference_detects_category_and_ordinal_phrases(self):
+        stock_prompt = (
+            "Dari ketiga lemari tersebut, mana yang stoknya paling banyak?"
+        )
+        stock_followup = (
+            "Berapa stok masing-masing dari ketiga lemari "
+            "yang kamu rekomendasikan tadi?"
+        )
+        comparison_prompt = (
+            "Bandingkan ketiga lemari yang tadi kamu rekomendasikan."
+        )
+
+        self.assertTrue(
+            ai_worker.has_previous_recommendation_reference(stock_prompt)
+        )
+        self.assertTrue(
+            ai_worker.is_previous_recommendation_fact_query(stock_prompt)
+        )
+        self.assertTrue(
+            ai_worker.is_previous_recommendation_superlative_query(stock_prompt)
+        )
+        self.assertFalse(
+            ai_worker.is_previous_recommendation_comparison_query(stock_prompt)
+        )
+        self.assertTrue(
+            ai_worker.is_previous_recommendation_fact_query(stock_followup)
+        )
+        self.assertTrue(
+            ai_worker.is_previous_recommendation_comparison_query(
+                comparison_prompt
+            )
+        )
+
+        self.assertFalse(
+            ai_worker.is_previous_recommendation_fact_query(
+                "Berapa stok lemari yang paling banyak di seluruh katalog?"
+            )
+        )
+
+
+    def test_previous_recommendation_stock_superlative_never_dumps_full_catalog(self):
+        allowed = [
+            {
+                "id": "closet-1",
+                "name": "Lemari acp 2 pintu sleding UK 120",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "description": "Kaca acp",
+                "price": 2700000,
+                "discount": 100000,
+                "stock": 2,
+                "unit": "Pcs",
+            },
+            {
+                "id": "closet-2",
+                "name": "Lemari pakaian 2 pt sleding oval",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "description": "Bahan alumunium acp",
+                "price": 2500000,
+                "discount": 100000,
+                "stock": 1,
+                "unit": "Pcs",
+            },
+            {
+                "id": "closet-3",
+                "name": "Lemari pakaian acp 3 pt oval",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "description": "Bahan alumunium acp",
+                "price": 2500000,
+                "discount": 100000,
+                "stock": 1,
+                "unit": "Pcs",
+            },
+        ]
+        forbidden = {
+            "id": "outside-1",
+            "name": "Lemari pajang 4 pintu",
+            "category": "Furniture",
+            "subcategory": "Lemari Pajang",
+            "description": "Produk katalog lain",
+            "price": 1000000,
+            "discount": 0,
+            "stock": 99,
+            "unit": "Pcs",
+        }
+        catalog = allowed + [forbidden]
+
+        history = [
+            {
+                "role": "user",
+                "content": (
+                    "Rekomendasikan maksimal 3 produk lemari pakaian "
+                    "yang stoknya tersedia."
+                ),
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "Berikut tiga pilihan.\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps(
+                        [{"id": item["id"]} for item in allowed],
+                        ensure_ascii=False,
+                    )
+                    + "\n```"
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    "Berapa stok masing-masing dari ketiga lemari "
+                    "yang kamu rekomendasikan tadi?"
+                ),
+            },
+            {
+                "role": "assistant",
+                "content": "Stok katalog telah ditampilkan untuk tiga produk.",
+            },
+        ]
+
+        prompt = (
+            "Dari ketiga lemari tersebut, mana yang stoknya paling banyak?"
+        )
+
+        with patch.object(
+            ai_worker,
+            "call_hermes_cli",
+            side_effect=AssertionError(
+                "Stock superlative must use exact previous catalog IDs"
+            ),
+        ) as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [(forbidden, 10)],
+                "previous-recommendation-stock-superlative-test",
+                history,
+                catalog_snapshot=catalog,
+            )
+
+        hermes.assert_not_called()
+        self.assertIn(allowed[0]["name"], response)
+        self.assertIn("2 Pcs", response)
+
+        for item in allowed[1:]:
+            self.assertNotIn(item["name"], response)
+
+        self.assertNotIn(forbidden["name"], response)
+        self.assertNotIn("json_product_catalog", response)
+        self.assertNotIn("json_product_recommendations", response)
+
+
+    def test_previous_recommendation_cheapest_selects_only_tied_lowest_prices(self):
+        allowed = [
+            {
+                "id": "closet-1",
+                "name": "Lemari acp 2 pintu sleding UK 120",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "price": 2700000,
+                "discount": 100000,
+                "stock": 2,
+                "unit": "Pcs",
+            },
+            {
+                "id": "closet-2",
+                "name": "Lemari pakaian 2 pt sleding oval",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "price": 2500000,
+                "discount": 100000,
+                "stock": 1,
+                "unit": "Pcs",
+            },
+            {
+                "id": "closet-3",
+                "name": "Lemari pakaian acp 3 pt oval",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "price": 2500000,
+                "discount": 100000,
+                "stock": 1,
+                "unit": "Pcs",
+            },
+        ]
+
+        history = [
+            {
+                "role": "user",
+                "content": "Rekomendasikan tiga lemari pakaian.",
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "Berikut rekomendasinya.\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps(
+                        [{"id": item["id"]} for item in allowed],
+                        ensure_ascii=False,
+                    )
+                    + "\n```"
+                ),
+            },
+        ]
+
+        prompt = "Mana yang paling murah dari ketiga lemari tersebut?"
+
+        with patch.object(
+            ai_worker,
+            "call_hermes_cli",
+            side_effect=AssertionError(
+                "Price superlative must use exact previous catalog IDs"
+            ),
+        ) as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [],
+                "previous-recommendation-cheapest-test",
+                history,
+                catalog_snapshot=allowed,
+            )
+
+        hermes.assert_not_called()
+        self.assertNotIn(allowed[0]["name"], response)
+        self.assertIn(allowed[1]["name"], response)
+        self.assertIn(allowed[2]["name"], response)
+        self.assertIn("Rp2.400.000", response)
+
+
+    def test_previous_recommendation_comparison_after_stock_followup_keeps_original_three_cards(self):
+        prompt = "Bandingkan ketiga lemari yang tadi kamu rekomendasikan."
+
+        allowed = [
+            {
+                "id": "closet-1",
+                "name": "Lemari acp 2 pintu sleding UK 120",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "description": "Data katalog lemari ACP dua pintu",
+                "stock": 2,
+                "unit": "Pcs",
+                "price": 1500000,
+            },
+            {
+                "id": "closet-2",
+                "name": "Lemari pakaian 2 pt sleding oval",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "description": "Data katalog lemari pakaian dua pintu",
+                "stock": 1,
+                "unit": "Pcs",
+                "price": 1250000,
+            },
+            {
+                "id": "closet-3",
+                "name": "Lemari pakaian acp 3 pt oval",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "description": "Data katalog lemari ACP tiga pintu",
+                "stock": 1,
+                "unit": "Pcs",
+                "price": 1750000,
+            },
+        ]
+
+        forbidden = {
+            "id": "closet-forbidden",
+            "name": "Lemari Sudut",
+            "category": "Furniture",
+            "subcategory": "Lemari Pakaian",
+            "description": "Produk lain di katalog, bukan rekomendasi sebelumnya",
+            "stock": 4,
+            "unit": "Pcs",
+        }
+
+        catalog = allowed + [forbidden]
+
+        history = [
+            {
+                "role": "user",
+                "content": "Rekomendasikan maksimal 3 produk lemari pakaian yang stoknya tersedia.",
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "Berikut tiga pilihan lemari.\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps(
+                        [{"id": item["id"]} for item in allowed],
+                        ensure_ascii=False,
+                    )
+                    + "\n```"
+                ),
+            },
+            {
+                "role": "user",
+                "content": "Berapa stok masing-masing dari ketiga lemari yang kamu rekomendasikan tadi?",
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "Stok referensi katalog tersedia.\n"
+                    "```json_product_catalog\n"
+                    + json.dumps(
+                        [{"id": item["id"]} for item in allowed],
+                        ensure_ascii=False,
+                    )
+                    + "\n```"
+                ),
+            },
+        ]
+
+        hermes_output = (
+            "Ketiga lemari dapat dibandingkan berdasarkan data katalog. "
+            + " | ".join(item["name"] for item in allowed)
+            + ". Data harga dan stok tetap perlu dikonfirmasi kepada CS."
+        )
+
+        with patch.object(
+            ai_worker,
+            "call_hermes_cli",
+            return_value=hermes_output,
+        ) as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                "FULL CATALOG MUST NOT BE USED AS THE COMPARISON SCOPE",
+                [(forbidden, 10)],
+                "comparison-after-stock-followup-test",
+                history,
+                catalog_snapshot=catalog,
+            )
+
+        hermes.assert_called_once()
+        submitted_prompt = hermes.call_args.args[0]
+        self.assertEqual(hermes.call_args.kwargs.get("history"), [])
+
+        for item in allowed:
+            self.assertIn(item["name"], submitted_prompt)
+            self.assertIn(item["name"], response)
+
+        self.assertNotIn(forbidden["name"], submitted_prompt)
+        self.assertNotIn(forbidden["name"], response)
+        self.assertNotIn("json_product_recommendations", response)
+        self.assertNotIn("json_product_catalog", response)
 
     def test_unlisted_two_word_catalog_product_name_is_rejected(self):
         allowed = [{"id": "allowed-1", "name": "Lemari Pajang 4 Pintu"}]

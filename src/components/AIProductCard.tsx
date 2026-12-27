@@ -49,8 +49,8 @@ export const AIProductCard: FC<{ product: AIProductRecommendation; onOpenProduct
   const imageUrl = optimizeImageUrl(product.image_url);
 
   return (
-    <article className="flex min-w-0 gap-3 rounded-lg border border-[#E5E5E5] bg-white p-3 transition-all hover:border-[#BDBDBD] hover:shadow-sm">
-      <div className="h-20 w-20 shrink-0 overflow-hidden rounded-md bg-[#F7F7F7]">
+    <article className="flex min-w-0 gap-3 rounded-lg border border-slate-200/90 bg-white p-3.5 rounded-2xl transition-all hover:border-slate-400 hover:shadow-md">
+      <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-50 border border-slate-100">
         {imageUrl && !imageFailed ? (
           <img
             src={imageUrl}

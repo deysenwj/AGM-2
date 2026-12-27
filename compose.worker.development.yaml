@@ -1,7 +1,7 @@
 services:
   worker:
     container_name: agm-worker-development
-    restart: unless-stopped
+    restart: "no"
     build:
       context: .
       dockerfile: Dockerfile.worker
