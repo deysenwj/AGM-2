@@ -4700,148 +4700,149 @@ export default function App() {
           </div>
         )}
 
-        {/* ── PROFESSIONAL FOOTER CV ADI GUNA MANDIRI ── */}
-        <footer className="bg-slate-900 text-slate-300 border-t border-slate-800 mt-auto pb-[calc(2rem+env(safe-area-inset-bottom,0px))]">
-          <div className="max-w-[1400px] mx-auto px-4 md:px-8 py-12 lg:py-16">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-12">
-              
+        {/* ── PROFESSIONAL FOOTER CV ADI GUNA MANDIRI (Hidden in Admin views) ── */}
+        {!isAdmin && (
+          <footer className="bg-black text-white border-t border-neutral-900 mt-auto pb-[calc(2rem+env(safe-area-inset-bottom,0px))]">
+            <div className="max-w-[1400px] mx-auto px-4 md:px-8 py-12 lg:py-16">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-12">
               {/* Column 1: Company Profile & Description */}
-              <div className="space-y-4">
-                <div className="flex items-center gap-2">
-                  <span className="font-black text-xl text-white tracking-tight">
-                    CV ADI GUNA MANDIRI
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Pusat penjualan Furniture &amp; Elektronik berkualitas terbaik di Ketapang. Melayani kebutuhan rumah tangga, kantor, dan instansi dengan harga kompetitif dan layanan prima.
-                </p>
-                <div className="pt-1 flex items-center gap-2 text-xs text-slate-400 font-semibold">
-                  <svg className="w-4 h-4 text-amber-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                    <circle cx="12" cy="12" r="10" />
-                    <polyline points="12 6 12 12 16 14" />
-                  </svg>
-                  <span>Buka 07.30 - 21.00 WIB (Setiap Hari)</span>
-                </div>
-              </div>
-
-              {/* Column 2: Interactive Footer FAQ (100% Relevant for Toko AGM 2 Ketapang Showcase Catalog) */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-extrabold uppercase tracking-widest text-white">Informasi &amp; FAQ</h4>
-                <div className="space-y-2 text-xs">
-                  {[
-                    {
-                      q: 'Bagaimana cara kerja web katalog ini?',
-                      a: 'Web ini menampilkan stok persediaan barang dan harga secara real-time. Anda dapat melihat foto produk penuh, lalu menghubungi kasir via WhatsApp atau datang langsung ke toko fisik di Ketapang.'
-                    },
-                    {
-                      q: 'Apakah stok dan harga selalu akurat?',
-                      a: 'Ya, data katalog ini terhubung langsung dengan sistem kontrol stok kasir toko kami sehingga ketersediaan produk selalu diperbarui.'
-                    },
-                    {
-                      q: 'Bisakah pesan custom (ukuran & warna)?',
-                      a: 'Bisa. Khusus produk lemari alumunium ACP, rak piring kaca, bupet TV, dan kitchen set melayani pembuatan pesanan khusus (Custom Pre-Order).'
-                    },
-                    {
-                      q: 'Apakah toko menyediakan pengantaran ke rumah?',
-                      a: 'Ya, toko kami menyediakan kurir dan armada pengangkut untuk mengantar barang langsung ke alamat rumah Anda di wilayah Ketapang dan sekitarnya.'
-                    }
-                  ].map((faq, idx) => {
-                    const isOpen = activeFooterFaq === idx;
-                    return (
-                      <div key={'footer-faq-' + idx} className="border-b border-slate-800/80 pb-2">
-                        <button
-                          type="button"
-                          onClick={() => setActiveFooterFaq(isOpen ? null : idx)}
-                          className="w-full text-left font-semibold text-slate-300 hover:text-white flex items-center justify-between gap-2 py-1 cursor-pointer transition-colors"
-                        >
-                          <span className="text-[11px] leading-snug">{faq.q}</span>
-                          <svg className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-white' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                            <polyline points="6 9 12 15 18 9" />
-                          </svg>
-                        </button>
-                        {isOpen && (
-                          <p className="text-[11px] text-slate-400 leading-relaxed pt-1.5 pb-1 animate-fade-in pl-2 border-l-2 border-slate-700">
-                            {faq.a}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Column 3: Kontak & Media Sosial */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-extrabold uppercase tracking-widest text-white">Kontak &amp; Media Sosial</h4>
-                <ul className="space-y-2.5 text-xs">
-                  <li>
-                    <a 
-                      href="https://instagram.com/toko_agm_padang" 
-                      target="_blank" 
-                      rel="noopener noreferrer" 
-                      className="inline-flex items-center gap-2.5 text-slate-300 hover:text-pink-400 transition-colors font-semibold"
-                    >
-                      <svg className="w-4 h-4 fill-pink-400 shrink-0" viewBox="0 0 24 24">
-                        <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/>
-                      </svg>
-                      <span>Instagram: @toko_agm_padang</span>
-                    </a>
-                  </li>
-                  <li>
-                    <a 
-                      href="https://wa.me/6289694127723" 
-                      target="_blank" 
-                      rel="noopener noreferrer" 
-                      className="inline-flex items-center gap-2.5 text-slate-300 hover:text-emerald-400 transition-colors font-semibold"
-                    >
-                      <svg className="w-4 h-4 fill-emerald-400 shrink-0" viewBox="0 0 24 24">
-                        <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
-                      </svg>
-                      <span>WhatsApp: 0896-9412-7723</span>
-                    </a>
-                  </li>
-                </ul>
-              </div>
-
-              {/* Column 4: Alamat Toko */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-extrabold uppercase tracking-widest text-white">Lokasi Toko</h4>
-                <a 
-                  href="https://maps.app.goo.gl/hcSenYvttoaBXF519?g_st=it" 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="text-xs text-slate-400 hover:text-slate-200 transition-colors leading-relaxed flex items-start gap-2 group cursor-pointer"
-                  title="Buka lokasi di Google Maps"
-                >
-                  <svg className="w-4 h-4 text-rose-400 group-hover:scale-110 transition-transform shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                    <circle cx="12" cy="10" r="3" />
-                  </svg>
-                  <div>
-                    <span className="block font-medium group-hover:underline decoration-slate-400">Jalan Rahadi Ismail, Desa Padang, Kecamatan Benua Kayong, Kabupaten Ketapang, Kalimantan Barat</span>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-400 mt-1.5 hover:text-rose-300">
-                      <span>Buka di Google Maps</span>
-                      <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                        <polyline points="15 3 21 3 21 9" />
-                        <line x1="10" y1="14" x2="21" y2="3" />
-                      </svg>
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2">
+                    <span className="font-black text-xl text-white tracking-tight">
+                      CV ADI GUNA MANDIRI
                     </span>
                   </div>
-                </a>
+                  <p className="text-xs text-neutral-400 leading-relaxed">
+                    Pusat penjualan Furniture &amp; Elektronik berkualitas terbaik di Ketapang. Melayani kebutuhan rumah tangga, kantor, dan instansi dengan harga kompetitif dan layanan prima.
+                  </p>
+                  <div className="pt-1 flex items-center gap-2 text-xs text-neutral-400 font-semibold">
+                    <svg className="w-4 h-4 text-amber-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                      <circle cx="12" cy="12" r="10" />
+                      <polyline points="12 6 12 12 16 14" />
+                    </svg>
+                    <span>Buka 07.30 - 21.00 WIB (Setiap Hari)</span>
+                  </div>
+                </div>
+
+                {/* Column 2: Interactive Footer FAQ (100% Relevant for Toko AGM 2 Ketapang Showcase Catalog) */}
+                <div className="space-y-3">
+                  <h4 className="text-xs font-extrabold uppercase tracking-widest text-white">Informasi &amp; FAQ</h4>
+                  <div className="space-y-2 text-xs">
+                    {[
+                      {
+                        q: 'Bagaimana cara kerja web katalog ini?',
+                        a: 'Web ini menampilkan stok persediaan barang dan harga secara real-time. Anda dapat melihat foto produk penuh, lalu menghubungi kasir via WhatsApp atau datang langsung ke toko fisik di Ketapang.'
+                      },
+                      {
+                        q: 'Apakah stok dan harga selalu akurat?',
+                        a: 'Ya, data katalog ini terhubung langsung dengan sistem kontrol stok kasir toko kami sehingga ketersediaan produk selalu diperbarui.'
+                      },
+                      {
+                        q: 'Bisakah pesan custom (ukuran & warna)?',
+                        a: 'Bisa. Khusus produk lemari alumunium ACP, rak piring kaca, bupet TV, dan kitchen set melayani pembuatan pesanan khusus (Custom Pre-Order).'
+                      },
+                      {
+                        q: 'Apakah toko menyediakan pengantaran ke rumah?',
+                        a: 'Ya, toko kami menyediakan kurir dan armada pengangkut untuk mengantar barang langsung ke alamat rumah Anda di wilayah Ketapang dan sekitarnya.'
+                      }
+                    ].map((faq, idx) => {
+                      const isOpen = activeFooterFaq === idx;
+                      return (
+                        <div key={'footer-faq-' + idx} className="border-b border-neutral-900 pb-2">
+                          <button
+                            type="button"
+                            onClick={() => setActiveFooterFaq(isOpen ? null : idx)}
+                            className="w-full text-left font-semibold text-neutral-300 hover:text-white flex items-center justify-between gap-2 py-1 cursor-pointer transition-colors"
+                          >
+                            <span className="text-[11px] leading-snug">{faq.q}</span>
+                            <svg className={`w-3.5 h-3.5 text-neutral-400 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180 text-white' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                              <polyline points="6 9 12 15 18 9" />
+                            </svg>
+                          </button>
+                          {isOpen && (
+                            <p className="text-[11px] text-neutral-400 leading-relaxed pt-1.5 pb-1 animate-fade-in pl-2 border-l-2 border-neutral-700">
+                              {faq.a}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Column 3: Kontak & Media Sosial */}
+                <div className="space-y-3">
+                  <h4 className="text-xs font-extrabold uppercase tracking-widest text-white">Kontak &amp; Media Sosial</h4>
+                  <ul className="space-y-2.5 text-xs">
+                    <li>
+                      <a
+                        href="https://instagram.com/toko_agm_padang"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2.5 text-neutral-300 hover:text-pink-400 transition-colors font-semibold"
+                      >
+                        <svg className="w-4 h-4 fill-pink-400 shrink-0" viewBox="0 0 24 24">
+                          <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/>
+                        </svg>
+                        <span>Instagram: @toko_agm_padang</span>
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="https://wa.me/6289694127723"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2.5 text-neutral-300 hover:text-emerald-400 transition-colors font-semibold"
+                      >
+                        <svg className="w-4 h-4 fill-emerald-400 shrink-0" viewBox="0 0 24 24">
+                          <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
+                        </svg>
+                        <span>WhatsApp: 0896-9412-7723</span>
+                      </a>
+                    </li>
+                  </ul>
+                </div>
+
+                {/* Column 4: Alamat Toko */}
+                <div className="space-y-3">
+                  <h4 className="text-xs font-extrabold uppercase tracking-widest text-white">Lokasi Toko</h4>
+                  <a
+                    href="https://maps.app.goo.gl/hcSenYvttoaBXF519?g_st=it"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-neutral-400 hover:text-neutral-200 transition-colors leading-relaxed flex items-start gap-2 group cursor-pointer"
+                    title="Buka lokasi di Google Maps"
+                  >
+                    <svg className="w-4 h-4 text-rose-400 group-hover:scale-110 transition-transform shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                      <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    <div>
+                      <span className="block font-medium group-hover:underline decoration-neutral-400">Jalan Rahadi Ismail, Desa Padang, Kecamatan Benua Kayong, Kabupaten Ketapang, Kalimantan Barat</span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-400 mt-1.5 hover:text-rose-300">
+                        <span>Buka di Google Maps</span>
+                        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                          <polyline points="15 3 21 3 21 9" />
+                          <line x1="10" y1="14" x2="21" y2="3" />
+                        </svg>
+                      </span>
+                    </div>
+                  </a>
+                </div>
+
               </div>
 
-            </div>
-
-            {/* Bottom Copyright Sub-Bar */}
-            <div className="pt-8 mt-12 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-              <span>© 2026 CV ADI GUNA MANDIRI. All rights reserved.</span>
-              <div className="flex gap-4 text-[11px] text-slate-400 font-semibold">
-                <span>Furniture &amp; Elektronik Ketapang</span>
+              {/* Bottom Copyright Sub-Bar */}
+              <div className="pt-8 mt-12 border-t border-neutral-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-neutral-500">
+                <span>© 2026 CV ADI GUNA MANDIRI. All rights reserved.</span>
+                <div className="flex gap-4 text-[11px] text-neutral-400 font-semibold">
+                  <span>Furniture &amp; Elektronik Ketapang</span>
+                </div>
               </div>
             </div>
-          </div>
-        </footer>
+          </footer>
+        )}
       </main>
 
       {/* ── GUEST / ADMIN PRODUCT DETAIL & INQUIRY MODAL ── */}
