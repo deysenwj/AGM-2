@@ -845,12 +845,12 @@ def is_previous_recommendation_comparison_query(prompt: str) -> bool:
 
     previous_reference_patterns = (
         r"\b(?:(?:dari|di\s+antara)\s+)?"
-        r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
+        r"(?:(?:kelima|keempat|ketiga|kedua|lima|5|empat|4|tiga|3|dua|2)\s+)?"
         r"(?:produk|pilihan|rekomendasi)\s+"
         r"(?:tadi|sebelumnya|tersebut|itu)\b",
 
         r"\b(?:(?:dari|di\s+antara)\s+)?"
-        r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
+        r"(?:(?:kelima|keempat|ketiga|kedua|lima|5|empat|4|tiga|3|dua|2)\s+)?"
         r"(?:produk|pilihan|rekomendasi)\s+yang\s+"
         r"(?:(?:baru\s+(?:saja\s+)?)|barusan\s+)?"
         r"(?:(?:anda|kamu)\s+)?"
@@ -859,12 +859,22 @@ def is_previous_recommendation_comparison_query(prompt: str) -> bool:
         r"(?:\s+(?:tadi|sebelumnya|barusan))?\b",
 
         r"\b(?:(?:dari|di\s+antara)\s+)?"
-        r"(?:(?:kelima|lima|5|empat|4|tiga|3|dua|2)\s+)?"
+        r"(?:(?:kelima|keempat|ketiga|kedua|lima|5|empat|4|tiga|3|dua|2)\s+)?"
         r"(?:produk|pilihan|rekomendasi)\s+yang\s+"
         r"(?:tadi|sebelumnya|barusan)\s+"
         r"(?:(?:anda|kamu)\s+)?"
         r"(?:rekomendasikan|sarankan|pilih(?:kan)?|tampilkan|"
         r"berikan|direkomendasikan|disarankan)\b",
+
+        # Natural follow-ups that refer to a product category instead
+        # of explicitly saying "produk", "pilihan", or "rekomendasi".
+        r"\b(?:(?:kelima|keempat|ketiga|kedua|lima|5|empat|4|tiga|3|dua|2)\s+)?"
+        r"(?:lemari(?:\s+pakai(?:an)?)?|etalase|meja|rak|sofa|kursi|"
+        r"kitchen\s+set|partisi|kusen|rolling\s+door)\s+"
+        r"yang\s+(?:tadi|sebelumnya|barusan)\s+"
+        r"(?:(?:anda|kamu)\s+)?"
+        r"(?:rekomendasikan|sarankan|pilih(?:kan)?|tampilkan|"
+        r"berikan|disarankan)\b",
     )
 
     refers_to_previous = any(

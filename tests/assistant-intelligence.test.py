@@ -1443,6 +1443,10 @@ class AssistantIntelligenceTests(unittest.TestCase):
             "Bandingkan semua produk yang baru saja kamu rekomendasikan.",
             "Bandingkan produk yang tadi kamu rekomendasikan.",
             "Bandingkan produk yang kamu rekomendasikan tadi.",
+            "Bandingkan ketiga lemari yang tadi kamu rekomendasikan.",
+            "Bandingkan ketiga lemari pakaian yang tadi kamu rekomendasikan.",
+            "Bandingkan dua etalase yang tadi Anda rekomendasikan.",
+            "Bandingkan ketiga produk yang tadi kamu rekomendasikan.",
         ]
 
         for prompt in natural_followups:
@@ -1457,6 +1461,129 @@ class AssistantIntelligenceTests(unittest.TestCase):
             )
         )
 
+        self.assertFalse(
+            ai_worker.is_previous_recommendation_comparison_query(
+                "Bandingkan tiga lemari yang tersedia di katalog."
+            )
+        )
+
+
+
+    def test_previous_recommendation_comparison_after_stock_followup_keeps_original_three_cards(self):
+        prompt = "Bandingkan ketiga lemari yang tadi kamu rekomendasikan."
+
+        allowed = [
+            {
+                "id": "closet-1",
+                "name": "Lemari acp 2 pintu sleding UK 120",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "description": "Data katalog lemari ACP dua pintu",
+                "stock": 2,
+                "unit": "Pcs",
+                "price": 1500000,
+            },
+            {
+                "id": "closet-2",
+                "name": "Lemari pakaian 2 pt sleding oval",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "description": "Data katalog lemari pakaian dua pintu",
+                "stock": 1,
+                "unit": "Pcs",
+                "price": 1250000,
+            },
+            {
+                "id": "closet-3",
+                "name": "Lemari pakaian acp 3 pt oval",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "description": "Data katalog lemari ACP tiga pintu",
+                "stock": 1,
+                "unit": "Pcs",
+                "price": 1750000,
+            },
+        ]
+
+        forbidden = {
+            "id": "closet-forbidden",
+            "name": "Lemari Sudut",
+            "category": "Furniture",
+            "subcategory": "Lemari Pakaian",
+            "description": "Produk lain di katalog, bukan rekomendasi sebelumnya",
+            "stock": 4,
+            "unit": "Pcs",
+        }
+
+        catalog = allowed + [forbidden]
+
+        history = [
+            {
+                "role": "user",
+                "content": "Rekomendasikan maksimal 3 produk lemari pakaian yang stoknya tersedia.",
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "Berikut tiga pilihan lemari.\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps(
+                        [{"id": item["id"]} for item in allowed],
+                        ensure_ascii=False,
+                    )
+                    + "\n```"
+                ),
+            },
+            {
+                "role": "user",
+                "content": "Berapa stok masing-masing dari ketiga lemari yang kamu rekomendasikan tadi?",
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "Stok referensi katalog tersedia.\n"
+                    "```json_product_catalog\n"
+                    + json.dumps(
+                        [{"id": item["id"]} for item in allowed],
+                        ensure_ascii=False,
+                    )
+                    + "\n```"
+                ),
+            },
+        ]
+
+        hermes_output = (
+            "Ketiga lemari dapat dibandingkan berdasarkan data katalog. "
+            + " | ".join(item["name"] for item in allowed)
+            + ". Data harga dan stok tetap perlu dikonfirmasi kepada CS."
+        )
+
+        with patch.object(
+            ai_worker,
+            "call_hermes_cli",
+            return_value=hermes_output,
+        ) as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                "FULL CATALOG MUST NOT BE USED AS THE COMPARISON SCOPE",
+                [(forbidden, 10)],
+                "comparison-after-stock-followup-test",
+                history,
+                catalog_snapshot=catalog,
+            )
+
+        hermes.assert_called_once()
+        submitted_prompt = hermes.call_args.args[0]
+        self.assertEqual(hermes.call_args.kwargs.get("history"), [])
+
+        for item in allowed:
+            self.assertIn(item["name"], submitted_prompt)
+            self.assertIn(item["name"], response)
+
+        self.assertNotIn(forbidden["name"], submitted_prompt)
+        self.assertNotIn(forbidden["name"], response)
+        self.assertNotIn("json_product_recommendations", response)
+        self.assertNotIn("json_product_catalog", response)
 
     def test_unlisted_two_word_catalog_product_name_is_rejected(self):
         allowed = [{"id": "allowed-1", "name": "Lemari Pajang 4 Pintu"}]
