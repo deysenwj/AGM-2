@@ -1189,6 +1189,154 @@ class AssistantIntelligenceTests(unittest.TestCase):
             ["outside-etalase"],
         )
 
+    def test_exclusion_stock_query_returns_only_other_in_stock_products(self):
+        prompt = (
+            "Selain Etalase 1 meter, apakah ada produk etalase kaca lain "
+            "yang stoknya tersedia?"
+        )
+
+        excluded = {
+            "id": "excluded-etalase",
+            "name": "Etalase 1 meter",
+            "category": "Furniture",
+            "subcategory": "Etalase",
+            "description": "Bahan alumunium kaca",
+            "stock": 1,
+            "unit": "Pcs",
+            "image_url": "https://res.cloudinary.com/test/excluded.jpg",
+        }
+        alternative = {
+            "id": "alternative-etalase",
+            "name": "Etalase Kaca 2 meter",
+            "category": "Furniture",
+            "subcategory": "Etalase",
+            "description": "Etalase kaca",
+            "stock": 2,
+            "unit": "Pcs",
+            "image_url": "https://res.cloudinary.com/test/alternative.jpg",
+        }
+        zero_stock = {
+            "id": "zero-stock-etalase",
+            "name": "Etalase Kaca 3 meter",
+            "category": "Furniture",
+            "subcategory": "Etalase",
+            "description": "Etalase kaca",
+            "stock": 0,
+            "unit": "Pcs",
+            "image_url": "https://res.cloudinary.com/test/zero.jpg",
+        }
+        unrelated = {
+            "id": "unrelated-rak",
+            "name": "Rak Kaca 2 Tingkat",
+            "category": "Furniture",
+            "subcategory": "Rak",
+            "description": "Rak kaca",
+            "stock": 4,
+            "unit": "Pcs",
+            "image_url": "https://res.cloudinary.com/test/rak.jpg",
+        }
+
+        catalog = [excluded, alternative, zero_stock, unrelated]
+
+        with patch.object(ai_worker, "call_hermes_cli") as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [(excluded, 10)],
+                "exclusion-stock-alternative-test",
+                [],
+                catalog_snapshot=catalog,
+            )
+
+        hermes.assert_not_called()
+        self.assertIn("Etalase Kaca 2 meter", response)
+        self.assertNotIn("Etalase 1 meter", response)
+        self.assertNotIn("Etalase Kaca 3 meter", response)
+        self.assertNotIn("Rak Kaca 2 Tingkat", response)
+
+        block = re.search(
+            r"```json_product_catalog\s*(.*?)\s*```",
+            response,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block)
+        records = json.loads(block.group(1))
+        self.assertEqual(
+            [record["id"] for record in records],
+            ["alternative-etalase"],
+        )
+        self.assertTrue(all(record["stock"] > 0 for record in records))
+
+    def test_exclusion_stock_query_without_alternatives_returns_no_product_card(self):
+        prompt = (
+            "Selain Etalase 1 meter, apakah ada produk etalase kaca lain "
+            "yang stoknya tersedia?"
+        )
+
+        catalog = [
+            {
+                "id": "excluded-etalase",
+                "name": "Etalase 1 meter",
+                "category": "Furniture",
+                "subcategory": "Etalase",
+                "stock": 1,
+                "unit": "Pcs",
+            },
+            {
+                "id": "zero-stock-etalase",
+                "name": "Etalase Kaca 2 meter",
+                "category": "Furniture",
+                "subcategory": "Etalase",
+                "description": "Etalase kaca",
+                "stock": 0,
+                "unit": "Pcs",
+            },
+        ]
+
+        response = ai_worker.generate_ai_response(
+            prompt,
+            prompt,
+            [(catalog[0], 10)],
+            "exclusion-stock-empty-test",
+            [],
+            catalog_snapshot=catalog,
+        )
+
+        self.assertIn("belum ada produk lain", response.lower())
+        self.assertNotIn("Etalase 1 meter", response)
+        self.assertNotIn("Etalase Kaca 2 meter", response)
+        self.assertNotIn("json_product_catalog", response)
+
+    def test_exclusion_stock_query_with_unmatched_name_does_not_dump_catalog(self):
+        prompt = (
+            "Selain Etalase Super X, apakah ada produk etalase lain "
+            "yang stoknya tersedia?"
+        )
+
+        catalog = [
+            {
+                "id": "etalase-1",
+                "name": "Etalase 1 meter",
+                "category": "Furniture",
+                "subcategory": "Etalase",
+                "stock": 1,
+                "unit": "Pcs",
+            },
+        ]
+
+        response = ai_worker.generate_ai_response(
+            prompt,
+            prompt,
+            [(catalog[0], 10)],
+            "exclusion-stock-unknown-name-test",
+            [],
+            catalog_snapshot=catalog,
+        )
+
+        self.assertIn("belum dapat dicocokkan", response.lower())
+        self.assertNotIn("Etalase 1 meter", response)
+        self.assertNotIn("json_product_catalog", response)
+
     def test_previous_recommendation_comparison_is_scoped_to_last_cards(self):
         prompt = (
             "Dari lima produk tadi, mana yang paling cocok untuk pajangan "

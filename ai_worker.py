@@ -1359,6 +1359,115 @@ def is_gratitude_closing(prompt: str) -> bool:
     ))
 
 
+def is_catalog_exclusion_stock_query(prompt: str) -> bool:
+    """Detect requests for available catalog products excluding named products."""
+    lower = " ".join((prompt or "").casefold().split())
+
+    return bool(
+        re.search(r"\b(?:selain|kecuali)\b", lower)
+        and re.search(r"\b(?:lain|lainnya|alternatif)\b", lower)
+        and re.search(r"\b(?:stok|tersedia|ready)\b", lower)
+        and re.search(
+            r"\b(?:produk|barang|model|etalase|lemari|rak|meja|kitchen)\b",
+            lower,
+        )
+    )
+
+
+def extract_excluded_catalog_products(prompt, catalog_products):
+    """Resolve exact product names in the phrase following selain/kecuali."""
+    match = re.search(
+        r"\b(?:selain|kecuali)\s+(.+?)"
+        r"(?=\s*[,;?.]|\s+\b(?:apakah|adakah|ada|tolong|carikan|cari|mohon)\b|$)",
+        prompt or "",
+        re.IGNORECASE,
+    )
+    if not match:
+        return []
+
+    return match_named_catalog_products(
+        match.group(1),
+        catalog_products,
+    )
+
+
+def catalog_exclusion_stock_response(prompt, catalog_products):
+    """Return only positive-stock alternatives, never the explicitly excluded products."""
+    excluded_products = extract_excluded_catalog_products(
+        prompt,
+        catalog_products,
+    )
+
+    if not excluded_products:
+        return (
+            "Nama produk yang ingin dikecualikan belum dapat dicocokkan "
+            "dengan katalog AGM. Mohon periksa kembali nama produknya "
+            "agar saya tidak menampilkan produk yang sama sebagai alternatif."
+        )
+
+    excluded_ids = {
+        str(item.get("id"))
+        for item in excluded_products
+        if item.get("id") is not None
+    }
+
+    excluded_names = {
+        " ".join(
+            re.sub(
+                r"[^a-z0-9]+",
+                " ",
+                str(item.get("name") or "").casefold(),
+            ).split()
+        )
+        for item in excluded_products
+    }
+
+    alternatives = []
+    seen = set()
+
+    for item in catalog_products or []:
+        if not isinstance(item, dict):
+            continue
+
+        product_id = item.get("id")
+        product_name = " ".join(
+            re.sub(
+                r"[^a-z0-9]+",
+                " ",
+                str(item.get("name") or "").casefold(),
+            ).split()
+        )
+
+        if (
+            (product_id is not None and str(product_id) in excluded_ids)
+            or product_name in excluded_names
+        ):
+            continue
+
+        if catalog_int_value(item.get("stock")) <= 0:
+            continue
+
+        if not product_matches_catalog_query(item, prompt):
+            continue
+
+        identity = str(product_id) if product_id is not None else product_name
+        if not identity or identity in seen:
+            continue
+
+        seen.add(identity)
+        alternatives.append(item)
+
+    if alternatives:
+        return catalog_listing_response(alternatives)
+
+    return (
+        "Selain produk yang Anda kecualikan, saat ini belum ada produk lain "
+        "yang sesuai dengan jenis produk yang ditanyakan dan tercatat memiliki "
+        "stok positif di katalog AGM. Silakan hubungi CS AGM untuk memastikan "
+        "ketersediaan produk terbaru."
+    )
+
+
 def is_catalog_listing_intent(prompt: str) -> bool:
     """Detect explicit requests to list matching products from the AGM catalog."""
     lower = " ".join((prompt or "").casefold().split())
@@ -2365,6 +2474,16 @@ def generate_ai_response(
             "Saya belum dapat mencocokkan produk yang dimaksud dengan "
             "daftar rekomendasi sebelumnya. Silakan sebutkan nama produknya "
             "agar saya dapat memeriksa informasi katalog yang tepat."
+        )
+
+    # Explicit product exclusions must be applied before generic catalog listing.
+    if is_catalog_exclusion_stock_query(user_prompt):
+        exclusion_catalog = (
+            catalog_snapshot if catalog_snapshot is not None else products
+        )
+        return catalog_exclusion_stock_response(
+            user_prompt,
+            exclusion_catalog,
         )
 
     recommendation_intent = is_catalog_recommendation_intent(user_prompt)
