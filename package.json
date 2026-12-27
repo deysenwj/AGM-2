@@ -10,6 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@astryxdesign/core": "^0.7.36",
+    "@astryxdesign/theme-neutral": "^0.7.36",
+    "@stylexjs/stylex": "^0.19.2",
     "@supabase/supabase-js": "^2.110.8",
     "cloudinary": "^2.10.0",
     "html2canvas": "^1.4.1",
@@ -19,6 +22,7 @@
     "tslib": "^2.8.1"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "^0.7.36",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24.13.2",
