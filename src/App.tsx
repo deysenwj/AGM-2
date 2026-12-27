@@ -3000,26 +3000,24 @@ export default function App() {
                         </span>
 
                         {/* 2. Product Name */}
-                        <h3 className="font-extrabold text-sm sm:text-base text-slate-900 tracking-tight leading-snug line-clamp-2 group-hover:text-emerald-700 transition-colors" title={p.name}>
+                        <h3 className="h-[2.75rem] font-extrabold text-sm sm:text-base text-slate-900 tracking-tight leading-snug line-clamp-2 group-hover:text-emerald-700 transition-colors" title={p.name}>
                           {p.name}
                         </h3>
 
                         {/* 3. Description / Material */}
-                        <p className="min-h-[2.5rem] text-xs text-slate-500 line-clamp-2 leading-relaxed" title={p.description}>
+                        <p className="h-[2.5rem] text-xs text-slate-500 line-clamp-2 leading-relaxed" title={p.description}>
                           {p.description || 'Bahan berkualitas'}
                         </p>
 
                         {/* 4. Price Display */}
                         {isAdmin ? (
-                          <div className="pt-2 flex items-baseline flex-wrap gap-x-3">
-                            <span className="font-black text-base text-slate-900 font-mono tracking-tight">
+                          <div className="pt-2 flex flex-col justify-start min-h-[3rem]">
+                            <span className="font-black text-base text-slate-900 font-mono tracking-tight leading-tight">
                               Rp {(p.price - p.discount).toLocaleString('id-ID')}
                             </span>
-                            {p.discount > 0 && (
-                              <span className="text-xs text-slate-400 line-through font-mono">
-                                Rp {p.price.toLocaleString('id-ID')}
-                              </span>
-                            )}
+                            <span className="text-xs text-slate-400 line-through font-mono mt-0.5 min-h-[1rem] block">
+                              {p.discount > 0 ? `Rp ${p.price.toLocaleString('id-ID')}` : '\u00A0'}
+                            </span>
                           </div>
                         ) : null}
                       </div>
