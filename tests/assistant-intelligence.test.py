@@ -1469,6 +1469,239 @@ class AssistantIntelligenceTests(unittest.TestCase):
 
 
 
+
+    def test_previous_recommendation_reference_detects_category_and_ordinal_phrases(self):
+        stock_prompt = (
+            "Dari ketiga lemari tersebut, mana yang stoknya paling banyak?"
+        )
+        stock_followup = (
+            "Berapa stok masing-masing dari ketiga lemari "
+            "yang kamu rekomendasikan tadi?"
+        )
+        comparison_prompt = (
+            "Bandingkan ketiga lemari yang tadi kamu rekomendasikan."
+        )
+
+        self.assertTrue(
+            ai_worker.has_previous_recommendation_reference(stock_prompt)
+        )
+        self.assertTrue(
+            ai_worker.is_previous_recommendation_fact_query(stock_prompt)
+        )
+        self.assertTrue(
+            ai_worker.is_previous_recommendation_superlative_query(stock_prompt)
+        )
+        self.assertFalse(
+            ai_worker.is_previous_recommendation_comparison_query(stock_prompt)
+        )
+        self.assertTrue(
+            ai_worker.is_previous_recommendation_fact_query(stock_followup)
+        )
+        self.assertTrue(
+            ai_worker.is_previous_recommendation_comparison_query(
+                comparison_prompt
+            )
+        )
+
+        self.assertFalse(
+            ai_worker.is_previous_recommendation_fact_query(
+                "Berapa stok lemari yang paling banyak di seluruh katalog?"
+            )
+        )
+
+
+    def test_previous_recommendation_stock_superlative_never_dumps_full_catalog(self):
+        allowed = [
+            {
+                "id": "closet-1",
+                "name": "Lemari acp 2 pintu sleding UK 120",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "description": "Kaca acp",
+                "price": 2700000,
+                "discount": 100000,
+                "stock": 2,
+                "unit": "Pcs",
+            },
+            {
+                "id": "closet-2",
+                "name": "Lemari pakaian 2 pt sleding oval",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "description": "Bahan alumunium acp",
+                "price": 2500000,
+                "discount": 100000,
+                "stock": 1,
+                "unit": "Pcs",
+            },
+            {
+                "id": "closet-3",
+                "name": "Lemari pakaian acp 3 pt oval",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "description": "Bahan alumunium acp",
+                "price": 2500000,
+                "discount": 100000,
+                "stock": 1,
+                "unit": "Pcs",
+            },
+        ]
+        forbidden = {
+            "id": "outside-1",
+            "name": "Lemari pajang 4 pintu",
+            "category": "Furniture",
+            "subcategory": "Lemari Pajang",
+            "description": "Produk katalog lain",
+            "price": 1000000,
+            "discount": 0,
+            "stock": 99,
+            "unit": "Pcs",
+        }
+        catalog = allowed + [forbidden]
+
+        history = [
+            {
+                "role": "user",
+                "content": (
+                    "Rekomendasikan maksimal 3 produk lemari pakaian "
+                    "yang stoknya tersedia."
+                ),
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "Berikut tiga pilihan.\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps(
+                        [{"id": item["id"]} for item in allowed],
+                        ensure_ascii=False,
+                    )
+                    + "\n```"
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    "Berapa stok masing-masing dari ketiga lemari "
+                    "yang kamu rekomendasikan tadi?"
+                ),
+            },
+            {
+                "role": "assistant",
+                "content": "Stok katalog telah ditampilkan untuk tiga produk.",
+            },
+        ]
+
+        prompt = (
+            "Dari ketiga lemari tersebut, mana yang stoknya paling banyak?"
+        )
+
+        with patch.object(
+            ai_worker,
+            "call_hermes_cli",
+            side_effect=AssertionError(
+                "Stock superlative must use exact previous catalog IDs"
+            ),
+        ) as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [(forbidden, 10)],
+                "previous-recommendation-stock-superlative-test",
+                history,
+                catalog_snapshot=catalog,
+            )
+
+        hermes.assert_not_called()
+        self.assertIn(allowed[0]["name"], response)
+        self.assertIn("2 Pcs", response)
+
+        for item in allowed[1:]:
+            self.assertNotIn(item["name"], response)
+
+        self.assertNotIn(forbidden["name"], response)
+        self.assertNotIn("json_product_catalog", response)
+        self.assertNotIn("json_product_recommendations", response)
+
+
+    def test_previous_recommendation_cheapest_selects_only_tied_lowest_prices(self):
+        allowed = [
+            {
+                "id": "closet-1",
+                "name": "Lemari acp 2 pintu sleding UK 120",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "price": 2700000,
+                "discount": 100000,
+                "stock": 2,
+                "unit": "Pcs",
+            },
+            {
+                "id": "closet-2",
+                "name": "Lemari pakaian 2 pt sleding oval",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "price": 2500000,
+                "discount": 100000,
+                "stock": 1,
+                "unit": "Pcs",
+            },
+            {
+                "id": "closet-3",
+                "name": "Lemari pakaian acp 3 pt oval",
+                "category": "Furniture",
+                "subcategory": "Lemari Pakaian",
+                "price": 2500000,
+                "discount": 100000,
+                "stock": 1,
+                "unit": "Pcs",
+            },
+        ]
+
+        history = [
+            {
+                "role": "user",
+                "content": "Rekomendasikan tiga lemari pakaian.",
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "Berikut rekomendasinya.\n"
+                    "```json_product_recommendations\n"
+                    + json.dumps(
+                        [{"id": item["id"]} for item in allowed],
+                        ensure_ascii=False,
+                    )
+                    + "\n```"
+                ),
+            },
+        ]
+
+        prompt = "Mana yang paling murah dari ketiga lemari tersebut?"
+
+        with patch.object(
+            ai_worker,
+            "call_hermes_cli",
+            side_effect=AssertionError(
+                "Price superlative must use exact previous catalog IDs"
+            ),
+        ) as hermes:
+            response = ai_worker.generate_ai_response(
+                prompt,
+                prompt,
+                [],
+                "previous-recommendation-cheapest-test",
+                history,
+                catalog_snapshot=allowed,
+            )
+
+        hermes.assert_not_called()
+        self.assertNotIn(allowed[0]["name"], response)
+        self.assertIn(allowed[1]["name"], response)
+        self.assertIn(allowed[2]["name"], response)
+        self.assertIn("Rp2.400.000", response)
+
+
     def test_previous_recommendation_comparison_after_stock_followup_keeps_original_three_cards(self):
         prompt = "Bandingkan ketiga lemari yang tadi kamu rekomendasikan."
 
